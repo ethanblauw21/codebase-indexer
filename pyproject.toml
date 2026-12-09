@@ -17,7 +17,7 @@ dependencies = [
     # transformers 5.x + sentence-transformers 6.x fail to load bge-code-v1
     # ("Unrecognized processing class"), so the majors are held.
     "sentence-transformers==5.7.0",
-    "transformers==4.57.6",
+    "transformers==5.10.1",
     # The summarizer loads with device_map, which transformers refuses without
     # accelerate; it is only imported then, so its absence surfaced as empty summaries.
     "accelerate",
