@@ -89,9 +89,71 @@ that didn't run before.
 
 ## Implementation Log
 
-- [ ] Helper beside `_git_run`, `_check_ref_shape` and `_verify_ref` in `src/MCPServer.py`.
-- [ ] `semantic_code_search` and `investigate_architecture` take `ref`; text and JSON packing mark hits.
-- [ ] Docstrings and both branches of `_server_instructions()` say to pass `ref`.
-- [ ] `tests/test_b066_branch_changed_files.py`.
-- [ ] Test runs recorded.
-- [ ] MCP Inspector run recorded.
+- [x] Helper beside `_git_run`, `_check_ref_shape` and `_verify_ref` in `src/MCPServer.py`.
+- [x] `semantic_code_search` and `investigate_architecture` take `ref`; text and JSON packing mark hits.
+- [x] Docstrings and both branches of `_server_instructions()` say to pass `ref`.
+      `tests/test_index_a_commit.py::test_instructions_name_the_ref_but_no_commit` asserted the old
+      `git diff --name-only main...HEAD` hint, which the instructions no longer carry; it now asserts
+      the pointer to `ref`. Its no-commit and length assertions are unchanged.
+- [x] `tests/test_b066_branch_changed_files.py`.
+
+### Test runs (2026-12-11, Windows, Python 3.14.4)
+
+- Done-check (`tests/test_b066_branch_changed_files.py tests/test_symbol_tools.py
+  tests/test_index_freshness.py tests/test_search_budget.py tests/test_dedupe_results.py -q`):
+  **116 passed**.
+- Tests that pin the instruction wording (`test_index_a_commit.py`, `test_index_writer_lock.py`,
+  `test_safety_tool_surface.py`) with the new file: 85 passed.
+- Full suite (`python -m pytest tests/ -q`): **1076 passed, 2 skipped, 1 failed**, 255 s.
+  The one failure is `tests/test_adapter_snapshots.py::test_snapshot_matches_golden[sample.cpp]`
+  (the C++ adapter's symbol order differs from its golden snapshot). **Pre-existing:** it fails the
+  same way with `src/` and `tests/` checked out at the base commit e2e42ac, and this branch changes
+  no `src/` file but `MCPServer.py`, which that test never imports.
+
+### MCP Inspector run (2026-12-11)
+
+`@modelcontextprotocol/inspector@2.8.0`, `--cli`, stdio, started through `cmd /c` with output
+redirected to files. Server env: `-e CODE_INDEXER_DEVICE=cpu -e HF_HUB_OFFLINE=1` (plus `HF_HOME`
+for the local model cache). The index is a scratch repo under `%TEMP%\b066-insp-ZKuPFc`: `main`
+holds `pkg/lib.py` and `pkg/stay.py`; branch `work` edits `pkg/lib.py` and adds `pkg/new.py`.
+The index was built from that folder with `HF_HUB_OFFLINE=1 CODE_INDEXER_DEVICE=cpu` (101 s, 2
+files); it is not this repo's index or a live one. `reindex` was never called. Shape of each
+command:
+
+```
+cd /d %TEMP%\b066-insp-ZKuPFc && npx -y @modelcontextprotocol/inspector@2.8.0 --cli python src\MCPServer.py \
+  -e CODE_INDEXER_DEVICE=cpu -e HF_HOME=<cache> -e HF_HUB_OFFLINE=1 \
+  --method tools/call --tool-name semantic_code_search \
+  --tool-arg "query=how is the order total calculated" --tool-arg ref=work
+```
+
+| Call | Exit | Result |
+|---|---|---|
+| `tools/list --strict --format json` | 0 | 17 tools; `ref` is an optional string on `semantic_code_search` and `investigate_architecture`; every tool but `reindex` has `readOnlyHint: true`; the two edited descriptions are 712 and 876 characters (the longest, `map_module_communities`, is 1,266 and unchanged) |
+| `index_status` | 0 | 2 files, vectors equal chunk rows, `last_indexed_commit` equals the scratch repo's `HEAD` (`main`) |
+| `semantic_code_search` without `ref` | 0 | no mark, no branch line, nothing after the hits |
+| `semantic_code_search` with `ref=work` | 0 | marks and note below |
+| same, `format=json` | 0 | `changed_on_ref` on each hit; new top-level keys below |
+| `semantic_code_search` with `ref=-x` | 5 | `isError: true`: `ref '-x' is not a git ref (refs cannot start with '-' or contain whitespace or control characters)` |
+| `investigate_architecture` with `ref=work` | 0 | `changed_on="work"` on the `pkg/lib.py` evidence; `pkg/new.py` listed |
+
+`semantic_code_search` with `ref=work` (text):
+
+```
+Branch `work`: 2 file(s) changed since the indexed code; hits in them are marked.
+
+--- FILE: pkg/lib.py | SCOPE: pkg/lib.py::calculate_order_total | changed on `work`: Read it at that ref ---
+...
+--- FILE: pkg/stay.py | SCOPE: pkg/stay.py::format_invoice ---
+...
+[Note: 1 file(s) changed on `work` have no hit here; Read them at that ref:]
+  - pkg/new.py
+```
+
+With `format=json`: the `pkg/lib.py` hits carry `"changed_on_ref": true`, the `pkg/stay.py` hits
+`"changed_on_ref": false`, and the object ends `"ref": "work", "changed_files": 2,
+"changed_without_hits": ["pkg/new.py"]`. Without `ref` the object keeps its five keys (`query`,
+`warning`, `hits`, `max_tokens`, `skipped`); `tests/test_b066_branch_changed_files.py` pins that,
+and the Inspector run did not call the JSON form without `ref`.
+
+The raw outputs are in the link's `files/inspector/` folder, outside the repo.
