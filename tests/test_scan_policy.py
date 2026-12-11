@@ -236,7 +236,7 @@ def test_this_repo_scans_to_source_only():
     assert tops == {"src", "tests", "tools"}, f"unexpected trees in scope: {tops - {'src', 'tests', 'tools'}}"
     assert not any(p.startswith("benchmarks/") for p in scanned)
     assert "src/scan_policy.py" in scanned
-    assert len(scanned) < 200, (
+    assert len(scanned) < 250, (   # was 200; ADR-061 added 8 files (src/mcp_tools/*, the split test). The incident was 613.
         f"{len(scanned)} files in scope — the corpus is back in the index"
     )
 
