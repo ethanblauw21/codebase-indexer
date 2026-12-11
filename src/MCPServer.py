@@ -61,20 +61,20 @@ def _server_instructions(repo_path: str | None = None) -> str:
         from index_location import ref_display
         return (
             f"This code index reflects {ref_display(repo_path, ref)}, read straight from git: not this "
-            "folder's working tree, and not your branch. For any file your branch changed "
-            f"(git diff --name-only {ref}...HEAD, plus "
-            "uncommitted edits), Read the file itself: index hits for it show the indexed "
-            f"version, and line numbers may be off. {routing}"
+            "folder's working tree, and not your branch. On a branch, pass `ref` to "
+            "`semantic_code_search` or `investigate_architecture` instead of skipping the "
+            "index: hits in files it changed are marked, and changed files with no hit are "
+            f"listed. Read those at that ref, and any uncommitted edits. {routing}"
             f"It follows {ref} on its own when that ref moves; do not call "
             "`reindex` to pick up branch work. `index_status` reports the indexed commit "
             "and freshness."
         )
     return (
         f"This code index reflects ONE checkout: {repo_path}. "
-        "It does not see edits in other branches or worktrees. For any file your branch "
-        "changed (git diff --name-only <indexed commit>...HEAD, plus uncommitted edits), Read "
-        "the file itself: index hits for it show the indexed version, and line numbers may "
-        f"be off. {routing}"
+        "It does not see edits in other branches or worktrees. On another branch, pass `ref` "
+        "to `semantic_code_search` or `investigate_architecture` instead of skipping the "
+        "index: hits in files it changed are marked, and changed files with no hit are "
+        f"listed. Read those at that ref, and any uncommitted edits. {routing}"
         "Never call `reindex` from a git worktree made for separate or parallel work; it "
         "refuses there, and one server per index keeps it current on its own. "
         "`index_status` reports the indexed commit and freshness."
@@ -387,18 +387,23 @@ def _focused_snippet(text: str, query: str) -> tuple[str, tuple[int, int] | None
 
 
 @_tool()
-def semantic_code_search(query: str, format: OutputFormat = "text") -> str:
+def semantic_code_search(query: str, format: OutputFormat = "text", ref: str | None = None) -> str:
     """
     Find code by what it does: "where is X handled", "how does Y work", when you do not
     know the names to grep for. Returns whole ranked chunks with file and scope.
     For an exact identifier, string or config key, grep is faster and complete; this
     ranks, and can miss. Results show the indexed version of each file (index_status
     says which); Read a file before editing it or trusting a line of it.
+    On a branch, pass ref (your branch, tag or commit) instead of skipping the index:
+    hits in files it changed are marked, and changed files with no hit are listed.
+    Read those at that ref.
     Prefer investigate_architecture for how a concept flows through the system; it
     runs this same retrieval and groups the results by role.
     """
     print(f"\n[MCP] Tool invoked by LLM for query: '{query}'")
     _check_format(format)
+    # ADR-063: refuse a bad ref before any search runs, never answer it unmarked.
+    branch = _branch_changed_files(ref) if ref is not None else None
 
     # Candidate generation via the shared RTR surface (ADR-023 §1): multi-tier RRF
     # plus resolved call-graph neighbours + import-corroboration, not FAISS-only.
@@ -414,23 +419,80 @@ def semantic_code_search(query: str, format: OutputFormat = "text") -> str:
     version_warning = chunker_version_warning(_db())
     if format == "json":
         return _json({"query": query, "warning": version_warning,
-                      **_pack_json(chunks, embed_tokenizer.count_tokens, max_tokens=4000)})
+                      **_pack_json(chunks, embed_tokenizer.count_tokens, max_tokens=4000,
+                                   branch=branch)})
     if version_warning:
         header = f"{version_warning}\n\n" + header
-    return _pack_results(header, chunks, embed_tokenizer.count_tokens, max_tokens=4000)
+    if branch is not None:
+        header += _branch_line(branch) + "\n\n"
+    return _pack_results(header, chunks, embed_tokenizer.count_tokens, max_tokens=4000,
+                         branch=branch)
 
 
-def _fit_budget(chunks, count_tokens, max_tokens: int):
+# ADR-063 (B-066 option 1). ``branch`` is ``(ref, changed paths)`` from
+# _branch_changed_files, or None: every helper below does exactly what it did before
+# when it is None, so a call without ``ref`` prints what it always printed.
+_NO_HIT_LIST_MAX = 50        # changed files with no hit listed by path; the rest are counted
+
+
+def _norm_path(path: str) -> str:
+    """A chunk's file as the repo-relative POSIX path git and the index use."""
+    p = path.replace("\\", "/")
+    while p.startswith("./"):
+        p = p[2:]
+    return p
+
+
+def _changed_mark(ref: str) -> str:
+    return f"changed on `{ref}`: Read it at that ref"
+
+
+def _is_changed(branch, file: str) -> bool:
+    return branch is not None and _norm_path(file) in branch[1]
+
+
+def _branch_line(branch) -> str:
+    """One line saying what the branch check found, and so when the base is still good."""
+    ref, changed = branch
+    if not changed:
+        return f"Branch `{ref}`: no file changed since the indexed code; the hits below are current for it."
+    return (f"Branch `{ref}`: {len(changed)} file(s) changed since the indexed code; "
+            "hits in them are marked.")
+
+
+def _no_hit_files(branch, chunks) -> list[str]:
+    """The changed files none of the retrieved chunks (kept or skipped) came from."""
+    hit = {_norm_path(c.file) for c in chunks}
+    return sorted(branch[1] - hit)
+
+
+def _no_hit_lines(branch, chunks) -> list[str]:
+    """The text form of _no_hit_files, one path per line; empty when there are none."""
+    files = _no_hit_files(branch, chunks)
+    if not files:
+        return []
+    lines = [f"[Note: {len(files)} file(s) changed on `{branch[0]}` have no hit here; "
+             "Read them at that ref:]\n"]
+    lines += [f"  - {p}\n" for p in files[:_NO_HIT_LIST_MAX]]
+    if len(files) > _NO_HIT_LIST_MAX:
+        lines.append(f"  … {len(files) - _NO_HIT_LIST_MAX} more\n")
+    return lines
+
+
+def _fit_budget(chunks, count_tokens, max_tokens: int, branch=None):
     """``(kept, skipped)``: kept is ``(chunk, its text block)`` in rank order.
 
     B-030: a chunk that does not fit is skipped, not the end of the list, so one
     large chunk can't hide every result ranked below it. The text and JSON forms
-    both count the text block, so they keep the same hits (ADR-060).
+    both count the text block, so they keep the same hits (ADR-060). With ``branch``
+    (ADR-063) a hit in a changed file carries its mark in the block, so the budget
+    counts it.
     """
     kept, skipped = [], []
     used = 0
     for c in chunks:
-        chunk_text = f"--- FILE: {c.file} | SCOPE: {c.scope} ---\n{c.text}\n\n"
+        mark = f" | {_changed_mark(branch[0])}" if _is_changed(branch, c.file) else ""
+        chunk_text = f"--- FILE: {c.file} | SCOPE: {c.scope}{mark} ---\n{c.text}\n\n"
         tokens = count_tokens(chunk_text)
         if used + tokens < max_tokens:
             kept.append((c, chunk_text))
@@ -446,32 +508,54 @@ def _chunk_lines(text: str) -> tuple[int, int] | None:
     return (int(m.group(1)), int(m.group(2))) if m and int(m.group(1)) > 0 else None
 
 
-def _pack_json(chunks, count_tokens, max_tokens: int) -> dict:
-    """The JSON form of _pack_results: hits within the same budget, and what was left out."""
-    kept, skipped = _fit_budget(chunks, count_tokens, max_tokens)
+def _pack_json(chunks, count_tokens, max_tokens: int, branch=None) -> dict:
+    """The JSON form of _pack_results: hits within the same budget, and what was left out.
+
+    With ``branch`` (ADR-063) every hit and skipped entry carries ``changed_on_ref``, and
+    the object gains ``ref``, ``changed_files`` (a count) and ``changed_without_hits``.
+    """
+    kept, skipped = _fit_budget(chunks, count_tokens, max_tokens, branch)
     hits = []
     for c, _block in kept:
         lines = _chunk_lines(c.text)
-        hits.append({"file": c.file, "scope": c.scope, "score": getattr(c, "score", None),
-                     "source": getattr(c, "source", None), "tier": getattr(c, "tier", None),
-                     "start_line": lines[0] if lines else None,
-                     "end_line": lines[1] if lines else None, "text": c.text})
-    return {"hits": hits, "max_tokens": max_tokens,
-            "skipped": [{"file": c.file, "scope": c.scope} for c in skipped]}
+        hit = {"file": c.file, "scope": c.scope, "score": getattr(c, "score", None),
+               "source": getattr(c, "source", None), "tier": getattr(c, "tier", None),
+               "start_line": lines[0] if lines else None,
+               "end_line": lines[1] if lines else None, "text": c.text}
+        if branch is not None:
+            hit["changed_on_ref"] = _is_changed(branch, c.file)
+        hits.append(hit)
+    left_out = []
+    for c in skipped:
+        entry = {"file": c.file, "scope": c.scope}
+        if branch is not None:
+            entry["changed_on_ref"] = _is_changed(branch, c.file)
+        left_out.append(entry)
+    out = {"hits": hits, "max_tokens": max_tokens, "skipped": left_out}
+    if branch is not None:
+        out.update({"ref": branch[0], "changed_files": len(branch[1]),
+                    "changed_without_hits": _no_hit_files(branch, chunks)[:_NO_HIT_LIST_MAX]})
+    return out
 
 
-def _pack_results(header: str, chunks, count_tokens, max_tokens: int) -> str:
+def _pack_results(header: str, chunks, count_tokens, max_tokens: int, branch=None) -> str:
     """Fill the token budget in rank order, skipping any chunk that does not fit.
 
-    Skipped chunks are listed by location so the caller can still open them.
+    Skipped chunks are listed by location so the caller can still open them. With
+    ``branch`` (ADR-063) marks go on the changed ones, and the changed files with no
+    hit are listed after.
     """
-    kept, dropped = _fit_budget(chunks, count_tokens, max_tokens)
+    kept, dropped = _fit_budget(chunks, count_tokens, max_tokens, branch)
     context = header + "".join(block for _c, block in kept)
-    skipped = [f"{c.file} | {c.scope}" for c in dropped]
+    skipped = [f"{c.file} | {c.scope}"
+               + (f" | {_changed_mark(branch[0])}" if _is_changed(branch, c.file) else "")
+               for c in dropped]
     if skipped:
         context += (f"[Note: {len(skipped)} result(s) did not fit the {max_tokens}-token "
                     "budget and were left out:]\n")
         context += "".join(f"  - {s}\n" for s in skipped)
+    if branch is not None:
+        context += "".join(_no_hit_lines(branch, chunks))
     return context
 
 @_tool()
@@ -1480,7 +1564,8 @@ def _analyze_risks(chunks: list[RetrievedChunk], concept: str) -> list[str]:
 
 
 @_tool()
-def investigate_architecture(target_concept: str, deep: bool = False) -> str:
+def investigate_architecture(target_concept: str, deep: bool = False,
+                             ref: str | None = None) -> str:
     """
     PREFERRED ENTRY POINT for all architectural investigations.
     Replaces raw `semantic_code_search` when you want a complete picture of how a
@@ -1490,6 +1575,10 @@ def investigate_architecture(target_concept: str, deep: bool = False) -> str:
     deep=True runs up to 3 retrieval rounds, each enriched by the last; slower, for
     when one round comes back thin.
 
+    On a branch, pass ref (your branch, tag or commit) instead of skipping the index:
+    evidence in files it changed is marked, and changed files with no hit are listed.
+    Read those at that ref.
+
     Returns a Markdown report with:
       - <evidence> XML tags (source, lines, fqn, type) for each retrieved chunk, showing
         its signature and the lines that best match the concept. Read the `lines`
@@ -1498,6 +1587,8 @@ def investigate_architecture(target_concept: str, deep: bool = False) -> str:
     """
     print(f"\n[MCP] investigate_architecture: '{target_concept}' deep={deep}")
     session: "RetrievalSession | None" = None
+    # ADR-063: refuse a bad ref before any retrieval runs, never answer it unmarked.
+    branch = _branch_changed_files(ref) if ref is not None else None
 
     if deep:
         iter_retriever = _get_iterative_retriever()
@@ -1507,7 +1598,10 @@ def investigate_architecture(target_concept: str, deep: bool = False) -> str:
         chunks = retriever.retrieve(target_concept)
 
     if not chunks:
-        return f"# Architectural Investigation: `{target_concept}`\n\n> No evidence found in the index. Run the indexer first.\n"
+        empty = f"# Architectural Investigation: `{target_concept}`\n\n> No evidence found in the index. Run the indexer first.\n"
+        if branch is not None:
+            empty += "\n" + _branch_line(branch) + "\n\n" + "".join(_no_hit_lines(branch, chunks))
+        return empty
 
     # --- Classify chunks into report sections ---
     sections: dict[str, list[RetrievedChunk]] = {
@@ -1550,6 +1644,8 @@ def investigate_architecture(target_concept: str, deep: bool = False) -> str:
         header_lines.append(
             f"> **Iterations**: {session.iteration} | **Confidence**: {session.confidence:.2f}"
         )
+    if branch is not None:
+        header_lines.append(f"> {_branch_line(branch)}  ")
     header_lines += ["", "---"]
     lines: list[str] = header_lines + [
         "",
@@ -1566,6 +1662,7 @@ def investigate_architecture(target_concept: str, deep: bool = False) -> str:
         "Semantic Matches",
     ]
 
+    ref_attr = branch[0].replace('"', "'") if branch is not None else ""
     for section_name in section_order:
         section_chunks = sections[section_name]
         if not section_chunks:
@@ -1583,16 +1680,33 @@ def investigate_architecture(target_concept: str, deep: bool = False) -> str:
             )
             snippet, span = _focused_snippet(chunk.text, target_concept)
             where = f' lines="{span[0]}-{span[1]}"' if span else ""
+            changed = _is_changed(branch, chunk.file)       # ADR-063
+            on_ref = f' changed_on="{ref_attr}"' if changed else ""
 
             lines.append(
                 f'<evidence source="{chunk.file}"{where} fqn="{fqn}" '
                 f'type="{rel_type}" layer="{layer}" '
-                f'retrieval="{chunk.source}" score="{chunk.score:.4f}">'
+                f'retrieval="{chunk.source}" score="{chunk.score:.4f}"{on_ref}>'
             )
             lines.append("")
+            if changed:
+                lines.append(_changed_mark(branch[0]))
+                lines.append("")
             lines.append(snippet)
             lines.append("")
             lines.append("</evidence>")
+            lines.append("")
+
+    if branch is not None:
+        no_hit = _no_hit_files(branch, chunks)
+        if no_hit:
+            lines.append(f"### Changed on `{branch[0]}`, no hit ({len(no_hit)})")
+            lines.append("")
+            lines.append("Read these at that ref:")
+            lines.append("")
+            lines += [f"- {p}" for p in no_hit[:_NO_HIT_LIST_MAX]]
+            if len(no_hit) > _NO_HIT_LIST_MAX:
+                lines.append(f"- … {len(no_hit) - _NO_HIT_LIST_MAX} more")
             lines.append("")
 
     # --- Architectural Risk Analysis ---
@@ -3069,6 +3183,39 @@ def _verify_ref(ref: str) -> str:
     except RuntimeError as exc:
         raise ValueError(f"ref {ref!r} does not name a commit in this repository "
                          "(fetch it first?)") from exc
+
+
+def _branch_changed_files(ref: str) -> tuple[str, frozenset[str]]:
+    """``(ref, the files it changed since it left the indexed code)``: ADR-063, B-066 option 1.
+
+    That is ``git diff --name-only <index commit>...<ref>``: from the merge base of the two
+    to ``ref``. ``ref`` is checked and verified before any other git call; a bad or unknown
+    one raises. The index commit is chosen as ``changed_symbols`` chooses its side: in git
+    mode the recorded ``last_indexed_commit`` (none recorded raises, and git mode never falls
+    back to the folder's ``HEAD``, ADR-056); in worktree mode the folder's ``HEAD``.
+    Paths are repo-relative POSIX, as the index stores them. ``--no-renames`` lists a file
+    renamed away under its old path too, since the index may still hold hits in it.
+    """
+    ref = _check_ref_shape(ref)
+    tip = _verify_ref(ref)
+    label, commit = _index_source(_db())
+    if label.startswith("git:"):
+        if not commit:
+            raise RuntimeError(f"This index reads {label} but records no last_indexed_commit.")
+        index_commit = commit
+    else:
+        try:
+            index_commit = _git_run("rev-parse", "--verify", "HEAD").strip()
+        except RuntimeError as exc:
+            raise RuntimeError("This folder has no commit yet, so there is nothing to compare "
+                               f"{ref!r} against.") from exc
+    try:
+        base = _git_run("merge-base", tip, index_commit).strip() or index_commit
+    except RuntimeError:
+        base = index_commit                     # unrelated histories: everything that differs
+    out = _git_run("-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "-z",
+                   "--no-ext-diff", "--relative", base, tip, "--")
+    return ref, frozenset(_norm_path(p) for p in out.split("\0") if p)
 
 
 def _diff_hunks(diff: str) -> list[dict]:
