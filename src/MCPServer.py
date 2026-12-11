@@ -2061,9 +2061,11 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
     cutoff = cutoff_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     with CodeDB(db_path) as db:
+        built         = bool(db.meta_get("last_verified_at"))  # ADR-025 §4
         last_verified = db.meta_get("last_verified_at") or "(never recorded)"
         last_commit   = db.meta_get("last_indexed_commit")
-        files_total   = db.meta_get("files_total") or "?"
+        # B-072 (ADR-062): nothing built yet is 0 files, not an unknown count.
+        files_total   = (db.meta_get("files_total") or "?") if built else "0"
         version_warning = chunker_version_warning(db)
         stamped = db._conn.execute(
             "SELECT path, content_changed_at FROM files WHERE content_changed_at IS NOT NULL"
@@ -2079,7 +2081,8 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
         "--- INDEX STATUS ---",
         f"last_verified_at:    {last_verified}",
         f"files_total:         {files_total}",
-        version_warning or f"chunker_version:     {CHUNKER_VERSION} (== current)",
+        (version_warning or f"chunker_version:     {CHUNKER_VERSION} (== current)") if built
+        else "no index built yet; run `reindex`",
     ]
 
     # ADR-042 §5: a git-mode index is current when it matches its ref, not HEAD.
