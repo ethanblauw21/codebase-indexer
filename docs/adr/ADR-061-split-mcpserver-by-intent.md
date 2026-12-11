@@ -5,13 +5,15 @@
 **Branch:** `feature/adr-061-split-mcpserver`
 **Reviewer:** @edb
 **Backlog:** [B-075](../backlog.md#b-075)
-**Depends on:** #102 (ADR-057, B-076), ADR-059 (B-074) and ADR-060 (B-073). All three edit the
-tools this moves.
+**Depends on:** #102 (ADR-057, B-076), #107 (ADR-059, B-074) and #108 (ADR-060, B-073). All three
+edit the tools this moves, and all three are merged to master (checked 2026-12-11). So are
+#113 (ADR-062) and #114 (ADR-063), which also edit `MCPServer.py`.
 **Depended on by:** none yet
 
 ## Context
 
-`src/MCPServer.py` is 3,540 lines on master (3,693 with B-073 and B-074) and holds all 17 tools,
+`src/MCPServer.py` is 3,861 lines on master (24ec19a, 2026-12-11; it was 3,540 when this was
+written on 2026-11-12, before #102, #107, #108, #113 and #114 landed) and holds all 17 tools,
 the `_tool` decorator, the ADR-047 `IndexState` snapshot, the shared retrieval helpers, the
 watchdog and the server setup. Every tool change touches it.
 
