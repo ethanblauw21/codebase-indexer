@@ -99,7 +99,7 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-063](#b-063) | Run a full build on a real ASP.NET project (EganEstimator) and check search quality; `obj/`, `bin/` and EF `Migrations/` get indexed by default | @edb, 2026-10-15 | S | **partly done** (#90, ADR-052: item 1); rest raw |
 | [B-064](#b-064) | Razor views (`.cshtml`) and Blazor components (`.razor`) are not indexed at all | @edb, 2026-10-15 | M–L | **partly done** (#90, ADR-052: level 1); rest raw |
 | [B-065](#b-065) | Benchmark the tier groupings {1,2,3}, {1,2} and {1} on build time AND retrieval accuracy, to find the best speed-to-accuracy trade | @edb, 2026-10-15 | M | raw |
-| [B-066](#b-066) | Sessions working on branches skip the index on purpose, because it covers only the base branch | cross-session survey, 2026-11-02 | M–L | raw |
+| [B-066](#b-066) | Sessions working on branches skip the index on purpose, because it covers only the base branch | cross-session survey, 2026-11-02 | M–L | option 1 promoted → [ADR-063](adr/ADR-063-branch-changed-files.md); rest raw |
 | [B-067](#b-067) | Nothing records which tools are called, so usage can only be surveyed from agents' memory | cross-session survey, 2026-11-02 | S | raw |
 | [B-068](#b-068) | A git-mode index on an alias ref goes stale without warning when the alias's branch is retired | cross-session survey, 2026-11-02 | S | raw |
 | [B-069](#b-069) | `trace_data_flow` can't see writes made through a project's own helper; no way to add rules in `indexer.toml` | ADR-053 open question 3, 2026-11-02 | S | raw |
@@ -2176,7 +2176,7 @@ so schedule them as background jobs.
 
 ### B-066 — Sessions working on branches skip the index on purpose, because it covers only the base branch
 
-**Source:** cross-session survey, 2026-11-02 · **Status:** raw · **Size:** M–L
+**Source:** cross-session survey, 2026-11-02 · **Status:** option 1 promoted → [ADR-063](adr/ADR-063-branch-changed-files.md) (marks hits and keeps them; the grep-level pass over the changed files is a follow-up); option 2 and V2's second index stay raw · **Size:** M–L
 
 On 2026-11-02 every running Claude session (5) was asked how it used the code-indexer that day. **None
 had called a single tool.** Three had no server connected (playwright harness, TE3, claude-conductor).
