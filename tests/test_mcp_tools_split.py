@@ -154,14 +154,53 @@ def _attr_of_srv(node) -> str | None:
     return None
 
 
+def _local_names(fn) -> set[str]:
+    """Names a function binds itself (arguments, assignments, `with ... as`, imports), not
+    looking inside nested functions. `_reindex` has a local `_db` that shadows the global."""
+    a = fn.args
+    names = {x.arg for x in a.posonlyargs + a.args + a.kwonlyargs}
+    names |= {x.arg for x in (a.vararg, a.kwarg) if x is not None}
+    stack = list(fn.body)
+    while stack:
+        n = stack.pop()
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(n.name)
+            continue
+        if isinstance(n, ast.Lambda):
+            continue
+        if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            names.add(n.id)
+        elif isinstance(n, ast.ExceptHandler) and n.name:
+            names.add(n.name)
+        elif isinstance(n, (ast.Import, ast.ImportFrom)):
+            names |= {(x.asname or x.name).split(".")[0] for x in n.names}
+        stack.extend(ast.iter_child_nodes(n))
+    return names
+
+
+def _bare_patch_targets(tree) -> list[ast.Name]:
+    """Loads of a patch-target name that resolve to the module, not to a local of the function."""
+    found: list[ast.Name] = []
+
+    def visit(node, local: frozenset[str]):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            local = local | _local_names(node)
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) \
+                and node.id in PATCHED and node.id not in local:
+            found.append(node)
+        for child in ast.iter_child_nodes(node):
+            visit(child, local)
+
+    visit(tree, frozenset())
+    return found
+
+
 def test_patch_targets_are_looked_up_when_the_tool_runs():
     bare, captured = [], []
     for f in _module_files():
         tree = ast.parse(f.read_text(encoding="utf-8"), filename=str(f))
         # a patch target called or read bare: the monkeypatch would not reach it
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in PATCHED:
-                bare.append(f"{f.name}:{node.lineno} {node.id}")
+        bare += [f"{f.name}:{n.lineno} {n.id}" for n in _bare_patch_targets(tree)]
         # import-time evaluation: module-level statements, decorators and default values
         at_import: list[ast.AST] = []
         for stmt in tree.body:
