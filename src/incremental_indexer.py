@@ -347,7 +347,14 @@ def chunker_version_warning(db: CodeDB) -> Optional[str]:
     Never triggers a rebuild: at MCP startup that could block the first search for
     minutes (hours with summaries on), and a run cut off midway would leave a mixed
     index. The user runs a full re-index when they choose.
+
+    None while no build has finished (ADR-062): there is no index to be too old.
     """
+    # B-072 (ADR-062): an absent version key also means "nothing built yet", and the
+    # "older than v2 … full re-index" advice was false there. ADR-025 §4: a build has
+    # finished once index_meta has last_verified_at, the test _index_built() uses.
+    if not db.meta_get("last_verified_at"):
+        return None
     recorded = db.meta_get(CHUNKER_VERSION_KEY)
     if recorded == str(CHUNKER_VERSION):
         return None

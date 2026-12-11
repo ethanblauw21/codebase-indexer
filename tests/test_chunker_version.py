@@ -53,7 +53,11 @@ def test_a_build_killed_midway_leaves_no_marker_and_warns(env, monkeypatch):
     """B-050 (ADR-040): pass 2 now calls `_prepare_file` then `_write_plan` per file
     instead of one `ingest_file` call, so this simulated kill hooks `_write_plan` —
     the per-file FAISS-add-plus-SQLite-commit point `ingest_file` used to be killed
-    at — rather than `ingest_file` itself."""
+    at — rather than `ingest_file` itself.
+
+    After the kill there is no warning: no build has finished (no `last_verified_at`),
+    so the index reads as unbuilt, not as too old (ADR-062). The run that completes it
+    sets `last_verified_at` without a marker, and from then on it warns."""
     repo, db_path = env
     real_write = ii._write_plan
     calls = []
@@ -70,13 +74,14 @@ def test_a_build_killed_midway_leaves_no_marker_and_warns(env, monkeypatch):
 
     recorded, warning = _marker(db_path)
     assert recorded is None
-    assert warning is not None
+    assert warning is None
 
     # The next ordinary run finishes the files but is not a fresh build, so the
     # index stays marked as unknown until a full rebuild.
     monkeypatch.setattr(ii, "_write_plan", real_write)
     ii.run_incremental(repo, interactive=False)
     assert _marker(db_path)[0] is None
+    assert _marker(db_path)[1] is not None
 
 
 def test_an_older_version_warns_and_is_not_overwritten(env):

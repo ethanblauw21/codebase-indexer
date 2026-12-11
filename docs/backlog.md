@@ -105,7 +105,7 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-069](#b-069) | `trace_data_flow` can't see writes made through a project's own helper; no way to add rules in `indexer.toml` | ADR-053 open question 3, 2026-11-02 | S | raw |
 | [B-070](#b-070) | In git mode, `reindex()` warns the index is stale and advises a full rebuild, because it compares against the checkout's `HEAD` instead of the indexed ref | live passes on V2 and Gantt, 2026-11-02 | S | **done** (#99, ADR-056) |
 | [B-071](#b-071) | Docs-only merges to master still run the full CI and the 19-minute retrieval tripwire | @edb via conductor, from InventoryApp-V2's CI, 2026-11-02 | S | **done** (#97) |
-| [B-072](#b-072) | `index_status` (and `semantic_code_search`) on a never-built index say the chunker is older than v2 and advise a full re-index | ADR-056's Inspector check, 2026-11-02 | S | raw |
+| [B-072](#b-072) | `index_status` (and `semantic_code_search`) on a never-built index say the chunker is older than v2 and advise a full re-index | ADR-056's Inspector check, 2026-11-02 | S | promoted → [ADR-062](adr/ADR-062-no-chunker-warning-on-an-unbuilt-index.md) |
 | [B-073](#b-073) | `semantic_code_search` and `find_test_coverage` return only LLM-oriented text, so a programmatic caller regexes the `--- FILE: … ---` lines; no `format="json"` (@edb leans to adding it to the other tools too) | PR-agent install feedback, 2026-11-12 | M (S–M for the two named tools) | **done** (#108, ADR-060; 5 of 17 tools) |
 | [B-074](#b-074) | `find_test_coverage` reduces `source_file` to its basename, so `page.tsx`, `layout.tsx` and `index.ts` match every test of that name in the repo | PR-agent install feedback, 2026-11-12 | S | **done** (#107, ADR-059) |
 | [B-075](#b-075) | `src/MCPServer.py` is 3,540 lines and holds all 17 tools; split the tools into modules | PR-agent install feedback, 2026-11-12 | M | raw |
@@ -2397,7 +2397,7 @@ which CI doesn't run, and `tools/gen_pr_body.py` isn't in CI. Check again when a
 
 ### B-072 — `index_status` on a never-built index says the chunker is too old and advises a full re-index
 
-**Source:** ADR-056's MCP Inspector check on an empty scratch folder, 2026-11-02 · **Status:** raw · **Size:** S
+**Source:** ADR-056's MCP Inspector check on an empty scratch folder, 2026-11-02 · **Status:** promoted → [ADR-062](adr/ADR-062-no-chunker-warning-on-an-unbuilt-index.md) · **Size:** S
 
 `chunker_version_warning()` in `src/incremental_indexer.py` reads `chunker_version` from
 `index_meta` and, when the key is absent, reports "built by a chunker older than v2" and advises
