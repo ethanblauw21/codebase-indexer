@@ -86,17 +86,113 @@ tool modules read `srv.*` at call time. Rule 2's test is what keeps it safe.
 | Split now, before #102 / B-074 / B-073 merge | all three PRs would have to be redone on moved code; the backlog item says do whichever lands first, then the other |
 | One module per tool (17 files) | many 40-line files; the intent groups are what `src/CLAUDE.md` and the server instructions already use |
 
-## Implementation Log (to do once the three PRs above are on master)
+## Implementation Log
 
-- [ ] Inspector `tools/list --strict --format json` on master, saved as the baseline.
-- [ ] `src/mcp_tools/` with the six modules; move tools and group-only helpers; re-exports in `MCPServer.py`.
-- [ ] `__main__` runs `MCPServer.main()` through the imported module.
-- [ ] Tests: no `from MCPServer import` in `mcp_tools/`; each tool module ≤ 650 lines;
+- [x] Inspector `tools/list --strict --format json` on master (24ec19a), saved as the baseline.
+- [x] `src/mcp_tools/` with the six modules; move tools and group-only helpers; re-exports in `MCPServer.py`.
+- [x] `__main__` runs `MCPServer.main()` through the imported module.
+- [x] Tests: no `from MCPServer import` in `mcp_tools/`; each tool module ≤ 650 lines;
       `M.<tool> is mcp_tools.<group>.<tool>` for all 17; tools/list equals the baseline.
-- [ ] Full suite unchanged; Inspector `tools/list` byte-identical; one `tools/call` per module.
-- [ ] `src/CLAUDE.md` "MCP Tools" section names the modules.
+- [x] Full suite unchanged; Inspector `tools/list` byte-identical; one `tools/call` per module.
+- [x] `src/CLAUDE.md` "MCP Tools" section names the modules.
+
+### What was built (2026-12-11, on master 24ec19a)
+
+`MCPServer.py` went from 3,861 to 1,139 lines. Seven modules in `src/mcp_tools/`, all under the
+650-line limit: `search.py` 276, `impact.py` 294, `plc.py` 135, `maintenance.py` 417,
+`lookup.py` 539, `discovery.py` 570, `tracing.py` 637, plus the 8-line `__init__.py`.
+
+- **`plc.py` exists.** With `what_writes` in it, tracing would have been 763 lines, so `what_writes`
+  went to `plc.py` (Decision 5). `tracing.py` is 637 lines without it.
+- **The helper table above is out of date.** Helpers were measured at 24ec19a, not taken from the
+  table. A helper used by more than one group stayed in `MCPServer.py`: `_git_run`, `_verify_ref` and
+  `_check_ref_shape` (search, lookup and tracing all use them), and the ADR-063 branch-change helpers.
+  A script checked every moved name against the other modules: 0 cross-group uses.
+- **Patch targets.** Every name a test patches on `M` is reached from the tool modules as
+  `srv.<name>`. `_reindex` and `_restore_index` moved with maintenance, are re-exported from
+  `MCPServer`, and every call to them goes through `srv.`. The split test also parses each module and
+  fails on a bare patch-target name, or on `srv.<patch target>` evaluated at import time (a decorator,
+  a default value, a module-level statement). It skips a name that a function binds itself
+  (`_reindex` has `with CodeDB(...) as _db`, which shadows the global); a negative control confirmed
+  it still flags a real bare use. No `setattr(M, …)` line in `tests/` was removed or re-pointed.
+- **`__main__`** is `import MCPServer; MCPServer.main()`. `tests/test_mcp_tools_split.py` runs
+  `python src/MCPServer.py` over the wire and checks all 17 tools are served from one module.
+  `pyproject.toml` is unchanged (`find_packages('src')` already finds `mcp_tools`).
+- **Order of commits:** the baseline (`be91330`) and the split test (`29fe2fe`, red) come before the
+  first commit that creates `src/mcp_tools/` (`2ff3845`, search). One group per commit after that.
+
+### Existing tests changed (two files, 7 lines)
+
+- `tests/test_deletion_guard.py::test_both_unattended_callers_pass_interactive_false` parsed
+  `MCPServer.py` for `run_incremental(...)` calls. One of the two call sites is in `_reindex`, which
+  moved, so it now parses `MCPServer.py` and `mcp_tools/maintenance.py`. It still asserts exactly two
+  call sites, both with `interactive=False`.
+- `tests/test_scan_policy.py::test_this_repo_scans_to_source_only` bounds the in-scope file count at
+  200. The scan found 196 files at 24ec19a and finds 205 now (8 modules in `src/mcp_tools/` plus the
+  split test), so the bound is 250. The incident it guards against was 613 files.
+
+### Run 1: full suite
+
+| Checkout | Result |
+|---|---|
+| Branch HEAD, the done-check (`pytest tests/ -q -p no:cacheprovider`, `sample.cpp` deselected) | **1083 passed, 2 skipped, 0 failed**, 1 deselected, exit 0 (347 s) |
+| 24ec19a, pristine, same machine and drive (`D:\`), nothing deselected | 1076 passed, 2 skipped, **1 failed**: `test_snapshot_matches_golden[sample.cpp]` |
+
+The difference, 1083 − 1076 = 7, is the 7 tests in `tests/test_mcp_tools_split.py`.
+
+**The `sample.cpp` failure is already there at 24ec19a, and it depends on where the checkout lives,
+not on this change.** `tools/capture_snapshots.py` sorts parse edges by `(source_fqn, target, kind)`
+while `source_fqn` of an include edge is still the absolute file path, and only afterwards replaces
+that path with the bare fixture name. The golden file was captured under a `C:\…` path, which sorts
+before `Core::…` (`:` < `o`), so the three `#include` edges come first. Under a `D:\…` path they sort
+after `Core::…` and the two lists differ in order only: both hold the same 15 edges. Evidence:
+
+- 24ec19a in a worktree on `D:\`: fails. 24ec19a in a worktree under `C:\Users\…\Temp`: passes (4 of 4 runs).
+- The branch HEAD on `D:\`: fails (4 of 4 runs, and under three `PYTHONHASHSEED` values).
+- Each of the 8 commits from the search move (`2ff3845`) to the `src/CLAUDE.md` one (`0bd02c3`),
+  checked out under `C:\`: passes. So no move changed it.
+
+The fix would be to sort after `_portable` (in `tools/`, outside this change), so it is left alone.
+
+### Run 2: Inspector `tools/list`
+
+`@modelcontextprotocol/inspector@2.8.0`, `--cli --method tools/list --strict --format json`, started
+with `cmd /c "… 1> out.json 2> out.err"`, the server run as `python src\MCPServer.py` (the script
+path), working directory the scratch repo below, `CODE_INDEXER_DEVICE=cpu HF_HUB_OFFLINE=1`.
+
+- Master (24ec19a, before any move): exit 0, 18,533 bytes.
+- This branch: exit 0, 18,533 bytes, **`cmp` reports the two files byte-identical**.
+
+The in-process check (`tests/fixtures/mcp_tools_list_baseline.json`, `asyncio.run(M.mcp.list_tools())`)
+also matches, in order.
+
+### Run 3: one `tools/call` per module, scratch index
+
+Scratch git repo of 5 small Python files with an index built under `%TEMP%\adr061-a7d9\scratch-repo`
+(`CODE_INDEXER_DEVICE=cpu HF_HUB_OFFLINE=1`; the embedder runs on the CPU for these queries). Same
+Inspector, same script-path server. **`reindex` was never called**, against this repo's index or any
+other: the maintenance check is `index_status`. A "valid" call returns a result; a "bad" call leaves out a required argument
+(or gives `limit=abc`) and must come back as an MCP error, which FastMCP raises while it validates the
+arguments, before the tool body runs. So the bad calls check registration and schema, the valid calls
+check the moved code.
+
+| Module | Tool | Valid call | Bad call |
+|---|---|---|---|
+| `search.py` | `semantic_code_search` | exit 0, `isError` false: ranked results, with `src/storage.py::save_order` first | exit 5, `isError` true: `query` required |
+| `lookup.py` | `get_file_outline` | exit 0: `src/orders.py` outline, 3 symbols | exit 5: `file` required |
+| `impact.py` | `analyze_blast_radius` | exit 0: blast radius report for `save_order` | exit 5: 2 validation errors |
+| `tracing.py` | `trace_data_flow` | exit 0: report for `save_order` (every section "No entries detected" on this tiny repo) | exit 5: `target_symbol` required |
+| `plc.py` | `what_writes` | exit 0: "No read or write edge targets 'orders'" (no PLC tags in this repo; the empty path ran) | exit 5: `tag` required |
+| `discovery.py` | `find_dead_code` | exit 0: `legacy_report` is a verified dead-code candidate | exit 5: `symbol` required |
+| `maintenance.py` | `index_status` | exit 0: files_total 5, chunker_version 3 (== current), last_indexed_commit == HEAD | exit 5: `limit` not a valid integer |
+
+The first attempts at this run failed for reasons in the driver, not the server (a mangled path, and
+the Inspector's server environment lacking the Hugging Face cache location); both were fixed in the
+driver and the 14 calls above are from the corrected run.
 
 **Notes:**
+- 2026-12-11: built on master 24ec19a, and the log above filled in. Status stays `proposed` until
+  the PR is reviewed; it becomes `accepted` when it reaches master.
 - 2026-11-12: planned, not built. The task allowed stopping at a plan if this was too big to finish
   well in one day. It also lands on top of three open PRs that edit the same functions, so building
   it now would mean redoing them.
