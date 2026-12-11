@@ -46,9 +46,66 @@ first completed run restores the warning.
 
 ## Implementation Log
 
-- [ ] `chunker_version_warning()` returns `None` when `last_verified_at` is absent.
-- [ ] `index_status`: unbuilt wording and `files_total: 0`.
-- [ ] Killed-build test in `tests/test_chunker_version.py` updated with its reason.
-- [ ] New `tests/test_b072_unbuilt_index_warning.py`.
-- [ ] Test runs recorded.
-- [ ] MCP Inspector run on an empty scratch folder recorded.
+- [x] `chunker_version_warning()` returns `None` when `last_verified_at` is absent.
+- [x] `index_status`: unbuilt wording and `files_total: 0`.
+- [x] Killed-build test in `tests/test_chunker_version.py` updated with its reason: no warning
+      after the kill, and a warning once the follow-up run completes.
+- [x] New `tests/test_b072_unbuilt_index_warning.py`: unbuilt `index_status`; unbuilt
+      `semantic_code_search` text and `format="json"` (`warning` is null); a built index with no
+      `chunker_version` still warns in both the function and `index_status`; current version, no warning.
+- [x] Test runs recorded (below).
+- [x] MCP Inspector run on an empty scratch folder recorded (below).
+
+**2026-12-11, tests** (Windows, CPU):
+- `python -m pytest tests/test_b072_unbuilt_index_warning.py tests/test_chunker_version.py tests/test_index_status_since.py tests/test_index_state.py -q`:
+  **20 passed**.
+- `python -m pytest tests/ -q`: **1044 passed, 1 failed, 2 skipped** (277.9 s). The failure is
+  `test_adapter_snapshots.py::test_snapshot_matches_golden[sample.cpp]` (a C++ `owns` edge differs
+  from the golden). It fails the same way with this branch's two `src/` files restored to the base
+  commit `11d2d8b` (1 failed, 5 passed in that file), so it predates this change. `tree-sitter-cpp` is
+  unpinned in `pyproject.toml` and `requirements.txt`; a newer grammar is the likely cause. Not
+  touched here.
+
+**2026-12-11, MCP Inspector 2.8.0** (`--cli`, stdio). The server ran from a new empty folder under
+`%TEMP%` (`b072-insp-*`, no `.code-index`, `git rev-parse` exit 128: not a repository). Each call
+went through `cmd /c` (started from Node with `windowsHide`, because this session has no PowerShell
+tool). The `.code-index` folder in the scratch folder afterwards is the empty `graph.db` that binding
+creates (ADR-047). **`reindex` was never called.** Output JSON is kept outside the worktree, in the
+link's `files/inspector/` folder.
+
+```
+cmd /c "cd /d %TEMP%\b072-insp-zqefA8 && npx -y @modelcontextprotocol/inspector@2.8.0 --cli python D:\worktrees\indexer\l-20261211-155413-f0eb\src\MCPServer.py -e CODE_INDEXER_DEVICE=cpu --method tools/list --strict --format json 1> 1_tools_list.json 2> 1_tools_list.err"
+cmd /c "cd /d %TEMP%\b072-insp-zqefA8 && npx -y @modelcontextprotocol/inspector@2.8.0 --cli python D:\worktrees\indexer\l-20261211-155413-f0eb\src\MCPServer.py -e CODE_INDEXER_DEVICE=cpu --method tools/call --tool-name index_status 1> 2_index_status.json 2> 2_index_status.err"
+cmd /c "cd /d %TEMP%\b072-insp-KgUm8y && npx -y @modelcontextprotocol/inspector@2.8.0 --cli python D:\worktrees\indexer\l-20261211-155413-f0eb\src\MCPServer.py -e CODE_INDEXER_DEVICE=cpu -e HF_HOME=D:\dev-cache\huggingface -e HF_HUB_OFFLINE=1 --method tools/call --tool-name semantic_code_search --tool-arg query=hello 1> 3_semantic_code_search_hfhome.json 2> 3_semantic_code_search_hfhome.err"
+```
+
+- `tools/list --strict --format json`: **exit 0**, 17 tools, 16 with `readOnlyHint` (all but `reindex`).
+- `index_status`: **exit 0**, `isError: false`:
+  ```
+  --- INDEX STATUS ---
+  last_verified_at:    (never recorded)
+  files_total:         0
+  no index built yet; run `reindex`
+  last_indexed_commit: (none recorded)
+  tier1_vectors:       0 (== chunk rows)
+  ...
+  ```
+- `semantic_code_search query=hello`: **exit 0** (17.3 s), `isError: false`, text
+  `"--- VECTOR DATABASE RESULTS FOR: 'hello' ---\n\n"` with no warning line.
+- Extra: the same call with `format=json` (in `%TEMP%\b072-insp-Mnztoc`): **exit 0**, `isError: false`,
+  `{"query": "hello", "warning": null, "hits": [], "max_tokens": 4000, "skipped": []}`.
+- None of the outputs contains `older than v2`, `chunker v` or `full re-index`.
+- Afterwards no `node` or `python` process whose command line names the Inspector, this worktree's
+  `MCPServer.py` or a `b072-insp` folder was running.
+
+**Notes:**
+- **The first two `semantic_code_search` attempts timed out** (exit 1, Inspector's 60 s request
+  limit), with only `-e CODE_INDEXER_DEVICE=cpu`. Inspector starts the server with a short list of
+  allowed environment variables, so the server didn't get this machine's `HF_HOME`
+  (`D:\dev-cache\huggingface`). It looked in the default `~/.cache/huggingface`, began downloading
+  bge-code-v1 there ("Fetching 2 files: 0%"), and was killed. Passing `HF_HOME` and
+  `HF_HUB_OFFLINE=1` with `-e` fixed it. A partial copy is in
+  `C:\Users\edb\.cache\huggingface\hub\models--BAAI--bge-code-v1` (shard 2 and one `.incomplete`
+  blob). Earlier Inspector runs may have written part of it. It is outside this repo and was left in
+  place. Future Inspector runs that load a model on this machine
+  need the same two `-e` values.
