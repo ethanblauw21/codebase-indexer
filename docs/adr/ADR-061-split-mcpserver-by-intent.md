@@ -1,6 +1,6 @@
 # ADR-061: Split `MCPServer.py`'s Tools into Modules by Intent
 
-**Status:** proposed (plan only, not built; see Notes)
+**Status:** proposed (built on 24ec19a, awaiting review; see Implementation Log)
 **Date:** 2026-11-12
 **Branch:** `feature/adr-061-split-mcpserver`
 **Reviewer:** @edb
