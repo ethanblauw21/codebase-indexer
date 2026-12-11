@@ -226,13 +226,14 @@ def test_folder_source_reads_what_it_always_read(tmp_path):
 # ── the server in git mode ───────────────────────────────────────────────────
 
 def test_instructions_name_the_ref_but_no_commit(repo, build):
-    # ADR-056: the diff hint names the ref, so it stays right as the ref moves.
+    # ADR-056: names the ref, so it stays right as the ref moves. ADR-063: a session on a
+    # branch is told to pass `ref` to the search tools, not to diff by hand.
     import MCPServer
     build()
     text = MCPServer._server_instructions(str(repo))
     commit = git(repo, "rev-parse", "main")
     assert "main" in text and commit[:10] not in text
-    assert "git diff --name-only main...HEAD" in text and "index_status" in text
+    assert "pass `ref`" in text and "`semantic_code_search`" in text and "index_status" in text
     assert "working tree" in text and len(text) < 1000
 
 
