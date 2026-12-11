@@ -39,7 +39,8 @@ GROUPS = {
     "search": ("semantic_code_search", "find_similar_code"),
     "lookup": ("get_file_outline", "get_symbol_source", "changed_symbols"),
     "impact": ("analyze_blast_radius", "detect_pattern_violations"),
-    "tracing": ("trace_data_flow", "investigate_architecture", "what_writes"),
+    "tracing": ("trace_data_flow", "investigate_architecture"),
+    "plc": ("what_writes",),   # tracing.py with it is 763 lines: over MAX_LINES (ADR-061 rule 5)
     "discovery": ("find_test_coverage", "find_dead_code", "find_unabstracted_collection_reads",
                   "map_module_communities", "verify_candidate_edges"),
     "maintenance": ("reindex", "index_status"),
