@@ -216,6 +216,39 @@ driver and the 14 calls above are from the corrected run.
   6. B-075 reads `**done** (#106, ADR-061)`.
   7. `README.md`, `docs/agents/mcp-tools.md` and `docs/agents/architecture.md` say the tools live
      in `src/mcp_tools/<module>.py` and that `MCPServer.py` is the entry point and shared state.
+
+  **Spawn regression test, before and after** (`CODE_INDEXER_DEVICE=cpu HF_HUB_OFFLINE=1`,
+  Python 3.14 on Windows; the test runs `src/MCPServer.py` through `runpy` as `__main__`, so
+  `sys.modules["__main__"].__file__` is `src/MCPServer.py`, then has that process start a spawn
+  `ProcessPoolExecutor` and wait on `submit(os.getpid)`).
+  - With `bacda40`'s `src/MCPServer.py` (`git checkout bacda40 -- src/MCPServer.py`, then restored):
+    `1 failed in 40.09s`. The spawn child, re-running the file as `__mp_main__`:
+    ```
+    File ".../src/MCPServer.py", line 1139, in <module>
+        _order_tools()
+    File ".../src/MCPServer.py", line 1133, in _order_tools
+        ordered = {name: registry[name] for name in _TOOL_ORDER}   # KeyError names a missing tool
+    KeyError: 'semantic_code_search'
+    ```
+    and in the parent: `concurrent.futures.process.BrokenProcessPool: A process in the process pool
+    was terminated abruptly while the future was running or pending.`
+  - With the fixed file: `tests/test_adr061_review_fixes.py` and `tests/test_mcp_tools_split.py`,
+    `9 passed in 38.12s`.
+  - The full suite, with `test_snapshot_matches_golden[sample.cpp]` deselected as before (it fails
+    at the base from `D:\`; see Run 1): `1085 passed, 2 skipped, 1 deselected in 321.77s`, and the
+    grep checks of the done-check pass.
+
+  **Inspector** (`@modelcontextprotocol/inspector@2.8.0`, `--cli`, the server run as
+  `python src/MCPServer.py` with `--cwd` the scratch repo from Run 2 and Run 3 above,
+  `CODE_INDEXER_DEVICE=cpu HF_HUB_OFFLINE=1`; the output was piped into a comparison script, not
+  saved to a file, so Inspector's own exit codes were not captured):
+  - `tools/list --strict --format json`: 17 tools, names equal to the baseline's 17 in order, and the
+    output (18,532 bytes) byte-identical to the master output saved in Run 2 (`list_master.json`).
+  - `tools/call index_status`: `isError: false`; `files_total: 5`, `chunker_version: 3 (== current)`,
+    `last_indexed_commit: 18a2ec0e (== HEAD; index current)`, vectors equal to chunk rows.
+  - `tools/call index_status --tool-arg limit=abc`: `isError: true`
+    (`1 validation error for index_statusArguments … limit … Input should be a valid integer`), and
+    Inspector reported `tool_is_error`.
 - 2026-12-11: built on master 24ec19a, and the log above filled in.
 - 2026-11-12: planned, not built. The task allowed stopping at a plan if this was too big to finish
   well in one day. It also lands on top of three open PRs that edit the same functions, so building
