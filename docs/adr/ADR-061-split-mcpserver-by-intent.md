@@ -1,6 +1,6 @@
 # ADR-061: Split `MCPServer.py`'s Tools into Modules by Intent
 
-**Status:** proposed (built on 24ec19a, awaiting review; see Implementation Log)
+**Status:** accepted
 **Date:** 2026-11-12
 **Branch:** `feature/adr-061-split-mcpserver`
 **Reviewer:** @edb
@@ -44,7 +44,7 @@ Run as a script, the module is `__main__`. A tool module that does `import MCPSe
 **second** copy, with its own `IndexState`, `_bound` and `_read_limiter`: the loose second state
 ADR-047 removed.
 
-## Decision (proposed)
+## Decision
 
 1. **A package `src/mcp_tools/`**, one module per group above: `search.py`, `lookup.py`,
    `impact.py`, `tracing.py`, `discovery.py`, `maintenance.py`. Each tool moves with the helpers only
@@ -191,8 +191,32 @@ the Inspector's server environment lacking the Hugging Face cache location); bot
 driver and the 14 calls above are from the corrected run.
 
 **Notes:**
-- 2026-12-11: built on master 24ec19a, and the log above filled in. Status stays `proposed` until
-  the PR is reviewed; it becomes `accepted` when it reaches master.
+- 2026-12-14: `/code-review high` of #106 (review t-20261211-213633-7ead) found seven problems; all
+  are fixed on this branch, and Status is now `accepted`:
+  1. **`__mp_main__` (the blocking one).** On Windows a spawned `ProcessPoolExecutor` child re-runs
+     the main script under the name `__mp_main__`. The top guard handled only `__main__`, so the
+     child ran the whole file and the bottom `_order_tools()` raised `KeyError: 'semantic_code_search'`
+     (the tool modules had not been imported into that copy). The summarizer pool died with
+     `BrokenProcessPool` and empty summaries were written, whenever the server ran as
+     `python src/MCPServer.py`. Now the top guard hands over to `import MCPServer` for every
+     `__name__` other than `"MCPServer"`, calls `main()` and exits only for `"__main__"`, and the
+     `from mcp_tools.* import` block and `_order_tools()` run only for `"MCPServer"`. `_TOOL_ORDER`,
+     the tool bodies, names, order and schemas are unchanged. Regression test:
+     `tests/test_adr061_review_fixes.py::test_script_run_server_can_start_a_spawn_pool_job`.
+  2. `pyproject.toml` `py-modules` now lists every top-level `src/*.py` module (it was missing
+     `blas_threads`, `config`, `index_lock`, `redact`, `index_location`, `device`, `fusion`,
+     `source`, `scan_policy`, `model_client`, `model_host`, `reranker`, `call_resolver` and
+     `type_resolver`, so an installed `code-indexer-serve` failed on import; this predates the
+     split). `test_py_modules_lists_every_top_level_src_module` pins it.
+  3. `tools/eval_retrieval.py`: the `risk-rules` query now expects `src/mcp_tools/tracing.py`.
+  4. `test_running_the_script_serves_all_tools_from_one_module` drains stderr in a thread and
+     reads stdout under a 120 s deadline; a stalled server is killed and fails the test with its
+     stderr tail, instead of hanging the suite.
+  5. This Status line and the Decision heading no longer say `proposed`.
+  6. B-075 reads `**done** (#106, ADR-061)`.
+  7. `README.md`, `docs/agents/mcp-tools.md` and `docs/agents/architecture.md` say the tools live
+     in `src/mcp_tools/<module>.py` and that `MCPServer.py` is the entry point and shared state.
+- 2026-12-11: built on master 24ec19a, and the log above filled in.
 - 2026-11-12: planned, not built. The task allowed stopping at a plan if this was too big to finish
   well in one day. It also lands on top of three open PRs that edit the same functions, so building
   it now would mean redoing them.
