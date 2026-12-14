@@ -1,0 +1,487 @@
+[
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Find code by what it does: \"where is X handled\", \"how does Y work\", when you do not\nknow the names to grep for. Returns whole ranked chunks with file and scope.\nFor an exact identifier, string or config key, grep is faster and complete; this\nranks, and can miss. Results show the indexed version of each file (index_status\nsays which); Read a file before editing it or trusting a line of it.\nOn a branch, pass ref (your branch, tag or commit) instead of skipping the index:\nhits in files it changed are marked, and changed files with no hit are listed.\nRead those at that ref.\nPrefer investigate_architecture for how a concept flows through the system; it\nruns this same retrieval and groups the results by role.",
+    "inputSchema": {
+      "properties": {
+        "format": {
+          "default": "text",
+          "description": "\"text\" (default) or \"json\": a JSON string for programs to parse.",
+          "enum": [
+            "text",
+            "json"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "title": "semantic_code_searchArguments",
+      "type": "object"
+    },
+    "name": "semantic_code_search"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Use this tool to find duplicate or mathematically similar code across the project.\nPass in a raw snippet of code. It will stratify results into Origin, Callers, Parallels, and Weak matches.",
+    "inputSchema": {
+      "properties": {
+        "code_snippet": {
+          "title": "Code Snippet",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code_snippet"
+      ],
+      "title": "find_similar_codeArguments",
+      "type": "object"
+    },
+    "name": "find_similar_code"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Use this tool when planning a refactor.\nIt requires TWO inputs to ground the search:\n1. anchor_file (e.g., 'inventory-list.tsx') - The file where the change originates.\n2. target_symbol (e.g., 'activeView') - The specific concept, state, or interface being changed.",
+    "inputSchema": {
+      "properties": {
+        "anchor_file": {
+          "title": "Anchor File",
+          "type": "string"
+        },
+        "target_symbol": {
+          "title": "Target Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "anchor_file",
+        "target_symbol"
+      ],
+      "title": "analyze_blast_radiusArguments",
+      "type": "object"
+    },
+    "name": "analyze_blast_radius"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Finds code that SHOULD follow a pattern but deviates.\n- enforced_symbols_csv: Comma-separated valid symbols (e.g., 'writeTransactionLogTx, writeTransactionLog').\n- ignore_regex: Regex to skip files (e.g., '^on[-A-Z]' for triggers).",
+    "inputSchema": {
+      "properties": {
+        "canonical_snippet": {
+          "title": "Canonical Snippet",
+          "type": "string"
+        },
+        "enforced_symbols_csv": {
+          "title": "Enforced Symbols Csv",
+          "type": "string"
+        },
+        "ignore_regex": {
+          "default": "",
+          "title": "Ignore Regex",
+          "type": "string"
+        }
+      },
+      "required": [
+        "canonical_snippet",
+        "enforced_symbols_csv"
+      ],
+      "title": "detect_pattern_violationsArguments",
+      "type": "object"
+    },
+    "name": "detect_pattern_violations"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Trace one piece of data through the code: where it is defined, who writes it,\nwho transforms it and who reads it.\n\nWHEN TO CALL: before changing a table, collection, type, sheet or stored property,\nto find its schema and its writers. For a PLC tag call what_writes instead: it is\nexact, this is not.\n\ntarget_symbol — the data's name as the code spells it (`chunk_summaries`, `orders`).\n\nDefinitions and writers come from per-language rules: SQL CREATE/INSERT/UPDATE/DELETE,\nPython classes and attribute/collection writes, Firestore writes, Apps Script\nsetValue(s)/appendRow/setProperty, EF Core. Rule hits are searched across the whole\nindex; the other buckets come from ranked search. Exploratory: verify before acting.",
+    "inputSchema": {
+      "properties": {
+        "target_symbol": {
+          "title": "Target Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_symbol"
+      ],
+      "title": "trace_data_flowArguments",
+      "type": "object"
+    },
+    "name": "trace_data_flow"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "PREFERRED ENTRY POINT for all architectural investigations.\nReplaces raw `semantic_code_search` when you want a complete picture of how a\nconcept, feature, data type, or function flows through the system: semantic\nsearch plus one hop of the call graph around the best hits.\n\ndeep=True runs up to 3 retrieval rounds, each enriched by the last; slower, for\nwhen one round comes back thin.\n\nOn a branch, pass ref (your branch, tag or commit) instead of skipping the index:\nevidence in files it changed is marked, and changed files with no hit are listed.\nRead those at that ref.\n\nReturns a Markdown report with:\n  - <evidence> XML tags (source, lines, fqn, type) for each retrieved chunk, showing\n    its signature and the lines that best match the concept. Read the `lines`\n    span for the rest.\n  - Programmatic Architectural Risk Analysis flagging layer/privilege mismatches.",
+    "inputSchema": {
+      "properties": {
+        "deep": {
+          "default": false,
+          "title": "Deep",
+          "type": "boolean"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
+        },
+        "target_concept": {
+          "title": "Target Concept",
+          "type": "string"
+        }
+      },
+      "required": [
+        "target_concept"
+      ],
+      "title": "investigate_architectureArguments",
+      "type": "object"
+    },
+    "name": "investigate_architecture"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Finds unit tests that semantically cover a source file or symbol.\n\nAdapts to the language of the source file — TypeScript (.test.ts),\nC# (Tests.cs / Test.cs), Python (test_*.py / _test.py), etc.  Falls back to all\nknown test file patterns when the language cannot be determined.\n\nInputs:\n  source_file   — repo-relative path of the source being tested (e.g.\n                  'app/orders/page.tsx'), or a bare filename ('auth.ts'). Prefer the\n                  path: with a bare name, every test named after it counts as direct,\n                  so 'page.tsx' matches every page.test.tsx in a Next.js app.\n  target_symbol — optional function/method name to narrow the search\n\nOutput tiers:\n  Direct   — test file named after the source (e.g. auth.test.ts, AuthServiceTests.cs);\n             given a path, only one beside it, in a tests folder beside it, or under\n             a top-level tests tree. Same-named tests elsewhere are listed, not counted.\n  Semantic — tests describing the same behavior via FAISS + RRF search\n  None     — explicit signal that no coverage was found",
+    "inputSchema": {
+      "properties": {
+        "format": {
+          "default": "text",
+          "description": "\"text\" (default) or \"json\": a JSON string for programs to parse.",
+          "enum": [
+            "text",
+            "json"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "source_file": {
+          "title": "Source File",
+          "type": "string"
+        },
+        "target_symbol": {
+          "default": "",
+          "title": "Target Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source_file"
+      ],
+      "title": "find_test_coverageArguments",
+      "type": "object"
+    },
+    "name": "find_test_coverage"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Rebuilds the index from its source: this folder's files, or, when indexer.toml sets\n`[indexer] source = \"git:<ref>\"`, that ref's commit, never your branch or your edits.\n\nRarely needed: the server's watchdog keeps the index current on its own\n(index_status shows whether it is). Never call it to pick up branch work.\n\nchanged_files_only=True  — incremental (default): only files added, modified, or\n                           deleted since the last run. Fast.\nchanged_files_only=False — full: WIPES the index, then re-embeds every file. Slow\n                           (tens of minutes) and destructive; only when the index is\n                           corrupted, and never from a client with a request timeout.\n\nReturns a summary of chunks added/updated/removed, then reloads the in-memory indexes.",
+    "inputSchema": {
+      "properties": {
+        "changed_files_only": {
+          "default": true,
+          "title": "Changed Files Only",
+          "type": "boolean"
+        }
+      },
+      "title": "reindexArguments",
+      "type": "object"
+    },
+    "name": "reindex"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Report index freshness and which files changed recently (ADR-025 §6).\n\nUse this to answer \"what changed in this codebase lately?\" and \"is the index\ncurrent with the code?\", e.g. before trusting the other tools on recently\nedited files. Timestamps are ISO-8601 UTC; paths are repo-relative.\n\n`since` is a relative window (\"1d\", \"12h\", \"30m\") or an ISO-8601 timestamp.\nLists files whose CONTENT changed after it (not when they were re-indexed);\nfiles with no git history are left out. `limit` caps the list at its newest\nentries (default 20; 0 lists all); the count shown is always the full one.\n\nReports: last_verified_at, last_indexed_commit vs current HEAD (with the files\nthat diverged when stale), files_total, and the recent-change list.",
+    "inputSchema": {
+      "properties": {
+        "limit": {
+          "default": 20,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "since": {
+          "default": "1d",
+          "title": "Since",
+          "type": "string"
+        }
+      },
+      "title": "index_statusArguments",
+      "type": "object"
+    },
+    "name": "index_status"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Given a symbol and its defining file, determines whether anything in the codebase\ndepends on it. A symbol with no consumers, callers, or parallel implementations\nis a strong candidate for removal.\n\nThis inverts analyze_blast_radius: instead of cataloguing the blast radius, it\nexplicitly reports when the blast radius is empty — with a clear verdict.\n\nInputs:\n  symbol      — the function, hook, type, or constant being investigated\n  anchor_file — the file where the symbol is defined (e.g. 'edit-ticket-items.ts')\n\nOutput: Either a summary of what references the symbol (proving it's alive) or an\nexplicit \"dead code candidate\" verdict with the empty category list as evidence.",
+    "inputSchema": {
+      "properties": {
+        "anchor_file": {
+          "title": "Anchor File",
+          "type": "string"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "anchor_file"
+      ],
+      "title": "find_dead_codeArguments",
+      "type": "object"
+    },
+    "name": "find_dead_code"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "The second pass behind an ADVISORY / INSUFFICIENT verdict (ADR-017 §7.1).\n\nWhen analyze_blast_radius or find_dead_code reports *unverified (candidate)*\nreferences — name-based edges the resolver could not confirm — call this to get\nthe actual code behind each one, so YOU can confirm or dismiss it before any\nirreversible action (e.g. deleting a symbol find_dead_code could not clear).\n\nThis tool does ZERO resolution of its own: it fetches each candidate caller's\nsource snippet and hands it to you, the verifier. Advisory evidence is enough\nfor estimation; this is the opt-in confirmation step.\n\nInputs:\n  symbol      — the symbol whose candidate references you want to inspect\n  anchor_file — (optional) the defining file, to disambiguate same-named symbols\n\nOutput: one entry per candidate edge — (caller FQN, file:line) + code snippet.",
+    "inputSchema": {
+      "properties": {
+        "anchor_file": {
+          "default": "",
+          "title": "Anchor File",
+          "type": "string"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol"
+      ],
+      "title": "verify_candidate_edgesArguments",
+      "type": "object"
+    },
+    "name": "verify_candidate_edges"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Given a PLC tag, reports EXACTLY which routines write it and at which rungs:\n\"an alarm will not clear, so what sets that bit?\". Go one hop at a time: the\nnext question is `what_writes` on whichever condition looks wrong.\n\n**A lookup, not a search:** it reads resolved `writes` edges from the graph, so\nthe list is complete. Do not use semantic_code_search or trace_data_flow for\nthis; both rank, and a ranked answer can silently omit a writer.\n\nInputs:\n  tag             — as an engineer types it ('Valve_Open'), or a scoped FQN\n                    ('Filler.Step') for a program-scoped tag\n  include_readers — also list where the tag is READ (\"what uses this\" rather\n                    than \"what sets this\"); off by default, as the lists get long\n\nOutput: each writing routine with its rung numbers, plus the alias/module-I/O\nmapping when the tag is an alias. It cannot tell which condition is *currently*\ntrue; that needs a live connection to the controller.",
+    "inputSchema": {
+      "properties": {
+        "format": {
+          "default": "text",
+          "description": "\"text\" (default) or \"json\": a JSON string for programs to parse.",
+          "enum": [
+            "text",
+            "json"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "include_readers": {
+          "default": false,
+          "title": "Include Readers",
+          "type": "boolean"
+        },
+        "tag": {
+          "title": "Tag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tag"
+      ],
+      "title": "what_writesArguments",
+      "type": "object"
+    },
+    "name": "what_writes"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Given a Firestore collection name, finds every place it is READ without going through\nthe canonical abstraction layer.\n\nUse this to enforce \"all reads of X must go through Y\" rules. It is more precise than\nmanually chaining trace_data_flow + detect_pattern_violations: it focuses on reads only\nand cross-references the approved abstraction entry points automatically.\n\nInputs:\n  collection_name       — Firestore collection (e.g. 'aggregatedInventory')\n  canonical_symbols_csv — comma-separated approved abstraction entry points\n                          (e.g. 'useAggregatedInventory, getAggregatedInventory')\n\nOutput tiers:\n  Compliant  — reads through a canonical symbol\n  Violation  — direct Firestore reads bypassing abstraction (flagged with layer label)\n  Ambiguous  — reads through an intermediate variable that can't be statically resolved",
+    "inputSchema": {
+      "properties": {
+        "canonical_symbols_csv": {
+          "title": "Canonical Symbols Csv",
+          "type": "string"
+        },
+        "collection_name": {
+          "title": "Collection Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "collection_name",
+        "canonical_symbols_csv"
+      ],
+      "title": "find_unabstracted_collection_readsArguments",
+      "type": "object"
+    },
+    "name": "find_unabstracted_collection_reads"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Map the codebase into natural module communities and flag god-objects.\n\nWHEN TO CALL: the user asks how the codebase is *structured*, which classes\nhave grown too large, where to split a module, or what the high-coupling\nchokepoints are. Complements analyze_blast_radius (single-symbol impact) and\ninvestigate_architecture (narrative) with a whole-graph structural view.\n\nBy default returns a DESCRIPTIVE report: community map (labeled, raw cohesion)\nand god-objects (betweenness + fan-in/out + communities spanned). Pass\nsuggest_splits=True to ALSO emit proposed module decompositions — each stamped\n'[HEURISTIC — unverified]'. Also writes the DSM view to\n.code-index/architecture_matrix.html when the visualization layer is available.\n\nNodes are this repo's symbols and files only; calls and imports that resolve\noutside the repo are left out.\n\nInputs:\n  target_path        — optional subtree to scope analysis to (e.g. 'src/'); empty = whole graph.\n  min_community_size — communities smaller than this are omitted from the body (still counted).\n  suggest_splits     — when True, also emit heuristic module-split proposals.\n\nNOTE: this is an EXPLORATORY structural view, not a verified accuracy claim.\nA measured quality bar for this output is deferred to ADR-008.",
+    "inputSchema": {
+      "properties": {
+        "min_community_size": {
+          "default": 3,
+          "title": "Min Community Size",
+          "type": "integer"
+        },
+        "suggest_splits": {
+          "default": false,
+          "title": "Suggest Splits",
+          "type": "boolean"
+        },
+        "target_path": {
+          "default": "",
+          "title": "Target Path",
+          "type": "string"
+        }
+      },
+      "title": "map_module_communitiesArguments",
+      "type": "object"
+    },
+    "name": "map_module_communities"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "List what one file defines: each symbol's kind, signature and line range, nested,\nwith no bodies. Call this instead of Read when you need to know what a file\ncontains or where something is in it, then get_symbol_source for the one symbol\nyou need (or Read just its lines). `file` is a repo-relative path (either slash),\nan absolute path in the repo, or a unique tail such as 'db.py'. Fails if the file\nis not indexed; says so if it is indexed but defines no symbols. Lines are the\nindexed version's, and the outline says when the file has changed since.",
+    "inputSchema": {
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "format": {
+          "default": "text",
+          "description": "\"text\" (default) or \"json\": a JSON string for programs to parse.",
+          "enum": [
+            "text",
+            "json"
+          ],
+          "title": "Format",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "get_file_outlineArguments",
+      "type": "object"
+    },
+    "name": "get_file_outline"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "Return one function's, method's or class's source instead of Reading its whole\nfile. `symbol` is a name ('login'), a qualified tail ('AuthService.login') or an\nFQN; `file` optionally narrows it (same forms as get_file_outline). Several matches\nare listed (FQN, file, lines) for you to call again with `file` or a qualified name.\nThe text is read from the source the index was built from and checked against what\nwas indexed: a symbol that moved comes with its new lines, and one that changed\nsince indexing fails rather than show stale code, so Read the file then.",
+    "inputSchema": {
+      "properties": {
+        "file": {
+          "default": "",
+          "title": "File",
+          "type": "string"
+        },
+        "format": {
+          "default": "text",
+          "description": "\"text\" (default) or \"json\": a JSON string for programs to parse.",
+          "enum": [
+            "text",
+            "json"
+          ],
+          "title": "Format",
+          "type": "string"
+        },
+        "symbol": {
+          "title": "Symbol",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol"
+      ],
+      "title": "get_symbol_sourceArguments",
+      "type": "object"
+    },
+    "name": "get_symbol_source"
+  },
+  {
+    "annotations": {
+      "readOnlyHint": true
+    },
+    "description": "List the functions, methods and classes whose lines changed between a git ref and\nthe indexed code. Use it to review a branch or PR (\"what did this touch?\") instead\nof reading the diff file by file. `ref` is a branch, tag or commit; the diff starts\nat its merge base with the indexed code, so 'main' means \"since this branch left\nmain\". blast_radius=True also lists each changed symbol's resolved callers (and a\ncount of unverified ones) and each changed file's importers. Symbols deleted since\n`ref` are not in the index; deleted files are listed by name. Files git ignores are\nnot diffed, even if the index holds them. `limit` caps the symbols listed (0 = all).",
+    "inputSchema": {
+      "properties": {
+        "blast_radius": {
+          "default": false,
+          "title": "Blast Radius",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 100,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "ref": {
+          "title": "Ref",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "title": "changed_symbolsArguments",
+      "type": "object"
+    },
+    "name": "changed_symbols"
+  }
+]

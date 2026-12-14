@@ -2,7 +2,11 @@
 
 Moved from src/CLAUDE.md, verbatim (source lines 152-203). Read when working on this area.
 
-### MCP Tools (MCPServer.py)
+### MCP Tools (`src/mcp_tools/<module>.py`)
+
+The tools live in `src/mcp_tools/`, one module per intent (ADR-061). `MCPServer.py` is the entry
+point and holds the shared state (`IndexState`, the helpers two or more groups use); it re-exports
+every tool.
 
 Seventeen AI-facing tools grouped by intent:
 

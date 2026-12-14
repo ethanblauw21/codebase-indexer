@@ -160,10 +160,11 @@ def test_both_unattended_callers_pass_interactive_false():
     import inspect
 
     import MCPServer
+    import mcp_tools.maintenance   # ADR-061: `reindex`'s call site moved here from MCPServer.py
 
-    tree = ast.parse(inspect.getsource(MCPServer))
+    trees = [ast.parse(inspect.getsource(m)) for m in (MCPServer, mcp_tools.maintenance)]
     calls = [
-        node for node in ast.walk(tree)
+        node for tree in trees for node in ast.walk(tree)
         if isinstance(node, ast.Call)
         and isinstance(node.func, ast.Name)
         and node.func.id == "run_incremental"

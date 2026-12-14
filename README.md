@@ -80,7 +80,8 @@ Source files
   → incremental_indexer.py (content-hash change detection → stale removals + new embeddings)
   → core.py                (bge-code-v1 embeddings, FAISS, token counting)
   → db.py                  (SQLite: files, symbols, chunks, edges, symbol_references)
-  → MCPServer.py           (MCP tools over the combined index)
+  → MCPServer.py           (the MCP server: entry point and shared state)
+  → mcp_tools/<module>.py  (the 17 tools over the combined index, one module per intent, ADR-061)
 ```
 
 ### Retrieval Pipeline (RTR)
@@ -324,7 +325,9 @@ codebase-indexer/
 ├── tests/
 ├── tools/                     # Eval + CI harnesses (coir_eval, conformance_eval, …)
 └── src/
-    ├── MCPServer.py            # MCP server entry point — all 17 tools, and the watchdog
+    ├── MCPServer.py            # MCP server entry point: shared state (IndexState), helpers, the watchdog
+    ├── mcp_tools/              # The 17 MCP tools, one module per intent (ADR-061)
+    │   └── …                   #   search, lookup, impact, tracing, plc, discovery, maintenance
     ├── config.py               # Locates and parses the per-repo indexer.toml
     ├── index_location.py       # Where the index lives: .code-index or <git dir>/code-index (ADR-042)
     ├── index_lock.py           # One writer and one watchdog per index (ADR-038)

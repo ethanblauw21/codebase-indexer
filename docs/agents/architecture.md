@@ -24,7 +24,8 @@ Source files
   → incremental_indexer.py  (MD5 change detection → stale removals + new embeddings)
   → core.py            (code embeddings, FAISS, token counting)
   → db.py              (SQLite: files, symbols, chunks, edges, symbol_references)
-  → MCPServer.py       (MCP tools over the combined index)
+  → MCPServer.py       (MCP server entry point and shared state)
+  → mcp_tools/*.py     (the 17 MCP tools over the combined index, one module per intent; ADR-061)
 ```
 
 ### Retrieval Pipeline (RTR)
