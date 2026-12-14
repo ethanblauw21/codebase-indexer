@@ -1,11 +1,18 @@
-if __name__ == "__main__":
-    # A script run (`python src/MCPServer.py`) hands over to the importable module, before this
-    # file defines anything. The tool modules do `import MCPServer as srv`: were this file run
-    # as `__main__` and then import them, they would load a SECOND copy (its own IndexState,
-    # _bound and _read_limiter, the loose state ADR-047 removed) and fail on the half-built first.
+if __name__ != "MCPServer":
+    # Every way of loading this file except `import MCPServer` hands over to the importable
+    # module, before this file defines anything. The tool modules do `import MCPServer as srv`:
+    # were this file to import them under another name, they would load a SECOND copy (its own
+    # IndexState, _bound and _read_limiter, the loose state ADR-047 removed) and fail on the
+    # half-built first. Two other names reach here:
+    #   `__main__`     `python src/MCPServer.py`: serve, then exit.
+    #   `__mp_main__`  a spawned multiprocessing child (the summarizer's ProcessPoolExecutor, on
+    #                  Windows) re-runs the main script under this name. It must neither serve
+    #                  nor exit, and the tool imports and _order_tools() at the bottom run only
+    #                  for the real module, so it cannot hit a KeyError there.
     import MCPServer
-    MCPServer.main()
-    raise SystemExit
+    if __name__ == "__main__":
+        MCPServer.main()
+        raise SystemExit
 
 import blas_threads  # noqa: F401 — B-062: before anything imports numpy or faiss
 import contextvars
@@ -1082,27 +1089,28 @@ def main() -> None:
 # exists, and re-exports each tool and each moved helper that tests call, so M.<name> and the
 # TUI's getattr(srv, tool_id) keep working. Never import a name FROM this module in mcp_tools/:
 # tests patch names here, and a name bound at import no longer sees the patch.
-from mcp_tools.search import (  # noqa: E402,F401
-    semantic_code_search, find_similar_code, _pack_json, _pack_results,
-)
-from mcp_tools.impact import (  # noqa: E402,F401
-    analyze_blast_radius, detect_pattern_violations,
-)
-from mcp_tools.tracing import (  # noqa: E402,F401
-    trace_data_flow, investigate_architecture, _focused_snippet, _query_terms,
-)
-from mcp_tools.plc import (  # noqa: E402,F401
-    what_writes,
-)
-from mcp_tools.discovery import (  # noqa: E402,F401
-    find_test_coverage, find_dead_code, verify_candidate_edges, find_unabstracted_collection_reads, map_module_communities, _test_dir_relates,
-)
-from mcp_tools.maintenance import (  # noqa: E402,F401
-    reindex, index_status, _freshness_target, _reindex, _restore_index, _snapshot_index,
-)
-from mcp_tools.lookup import (  # noqa: E402,F401
-    get_file_outline, get_symbol_source, changed_symbols, _diff_hunks, _signature,
-)
+if __name__ == "MCPServer":   # not for `__mp_main__`, a spawn child's copy of this file (see the top)
+    from mcp_tools.search import (  # noqa: E402,F401
+        semantic_code_search, find_similar_code, _pack_json, _pack_results,
+    )
+    from mcp_tools.impact import (  # noqa: E402,F401
+        analyze_blast_radius, detect_pattern_violations,
+    )
+    from mcp_tools.tracing import (  # noqa: E402,F401
+        trace_data_flow, investigate_architecture, _focused_snippet, _query_terms,
+    )
+    from mcp_tools.plc import (  # noqa: E402,F401
+        what_writes,
+    )
+    from mcp_tools.discovery import (  # noqa: E402,F401
+        find_test_coverage, find_dead_code, verify_candidate_edges, find_unabstracted_collection_reads, map_module_communities, _test_dir_relates,
+    )
+    from mcp_tools.maintenance import (  # noqa: E402,F401
+        reindex, index_status, _freshness_target, _reindex, _restore_index, _snapshot_index,
+    )
+    from mcp_tools.lookup import (  # noqa: E402,F401
+        get_file_outline, get_symbol_source, changed_symbols, _diff_hunks, _signature,
+    )
 
 # The tools register as their modules are imported, one module at a time, but tools/list has
 # always been in this order, and the groups interleave in it (find_test_coverage sits between
@@ -1136,4 +1144,5 @@ def _order_tools() -> None:
     registry.update(ordered)
 
 
-_order_tools()
+if __name__ == "MCPServer":
+    _order_tools()

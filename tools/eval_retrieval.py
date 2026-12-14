@@ -87,7 +87,7 @@ QUERIES = [
     {
         "id": "risk-rules",
         "query": "risk rules YAML pattern severity analyze violations",
-        "relevant": {"src/MCPServer.py"},
+        "relevant": {"src/mcp_tools/tracing.py"},
     },
 ]
 
