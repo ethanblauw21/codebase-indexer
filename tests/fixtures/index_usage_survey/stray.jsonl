@@ -1,0 +1,1 @@
+{"type":"assistant","timestamp":"2026-12-15T09:00:00.000Z","gitBranch":"main","cwd":"/home/dev/beta","sessionId":"stray","message":{"role":"assistant","content":[{"type":"tool_use","id":"w1","name":"mcp__codebase-indexer__find_symbol","input":{"name":"directly in the projects dir, so the */*.jsonl glob must not reach it"}}]}}

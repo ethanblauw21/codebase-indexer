@@ -1,6 +1,6 @@
 # ADR-063: Mark Search Hits in Files the Caller's Branch Changed
 
-**Status:** proposed
+**Status:** accepted (merged in #114, 2026-12-11)
 **Date:** 2026-12-11
 **Branch:** `feature/adr-063-branch-changed-files`
 **Reviewer:** @edb
