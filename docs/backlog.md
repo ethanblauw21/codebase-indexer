@@ -113,6 +113,7 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-077](#b-077) | The shipped `indexer.toml` mixes per-repo settings with this project's own CoIR eval config; ship a minimal per-repo template | PR-agent install feedback, 2026-11-12 | S | **done** (#103) |
 | [B-078](#b-078) | A first install is heavy for "pick the right files": about 6 GB of models plus CUDA torch, and the summarizer is on by default | PR-agent install feedback, 2026-11-12 | S (doc + existing numbers) → M (if it needs a new measurement) | **done** (#105) |
 | [B-079](#b-079) | `accelerate` is undeclared, so a fresh install's summarizer never loads, and the run blames a full GPU and a chunking disagreement | fresh install on a second PC, relayed by the conductor session, 2026-11-12 | S | **done** (#104, ADR-058) |
+| [B-080](#b-080) | One shared local HTTP server for the indexer, instead of one stdio copy per Claude session (4 copies held 2.7 GB on 2026-12-14) | @edb via the conductor, g-20261214-4 measurement, 2026-12-14 | L | promoted → [ADR-064](adr/ADR-064-shared-http-server.md) |
 
 > **Not tracked here:** open work that a built ADR already owns. ADR-025's GPU-blocked end-to-end
 > reindex, ADR-011's Stage 2b member chains, ADR-006's Leiden backend and ADR-008's confidence-curve
@@ -2687,3 +2688,26 @@ chunking disagreement.
 nothing prints no "disagree about chunking" warning. Regression tests for the last two.
 
 **Related:** [B-044](#b-044) (the "Done with warnings" line), [B-078](#b-078) (first-install weight).
+
+### B-080 — One shared local HTTP server for the indexer, instead of one stdio copy per Claude session
+
+**Source:** @edb via the conductor, from the 2026-12-14 laptop measurement: 4 indexer Python processes
+held 2.7 GB, one per Claude session, each starting when its session opens (a burst of process starts
+that Cortex XDR scans); "offload: draft it please" · **Status:** promoted → [ADR-064](adr/ADR-064-shared-http-server.md) · **Size:** L
+
+Every session that lists the indexer in its MCP config starts its own stdio server, so the machine runs
+one copy per session, each loading the same FAISS indexes and the same Python stack. The server is also
+tied to one folder: its state, its index directory and its config are all read from the working
+directory, so one process can't serve two repos.
+
+**Want:** one long-lived indexer server per user, on 127.0.0.1, serving every registered repo under its
+own URL (`/mcp/<repo-key>`), behind a per-launch bearer token; started on demand and reused by every
+session; a crashed server replaced by the next session. Stdio stays as it is.
+
+**Done when:** the ADR's Implementation Log shows the five MCP Inspector steps against the HTTP server,
+the process count and memory of 4 stdio servers against 1 shared server plus 4 clients, and a read
+during a reindex that sees one generation.
+
+**Related:** [ADR-038](adr/ADR-038-one-writer-and-one-watchdog-per-index.md) and
+[ADR-047](adr/ADR-047-one-index-state-per-call.md) (both must hold per repo),
+[ADR-028](adr/ADR-028-central-model-host.md) (the host pattern this reuses), [B-051](#b-051).
