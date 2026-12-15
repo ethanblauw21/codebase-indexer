@@ -13,7 +13,9 @@ looked at. Besides the repo mounts there are two paths: ``GET /health`` and ``PO
 (register a repo, body ``{"path": "<folder>"}``).
 
 Heavy imports (torch, faiss, the tools) come after the host lock is taken, so a second server
-started while one is booting costs an interpreter start and exits.
+started while one is booting costs an interpreter start and a short wait for the lock (it retries
+for ``shared_host.LOCK_WAIT_S``, because a helper's "is a server up?" probe takes the lock for an
+instant), and then exits.
 """
 from __future__ import annotations
 
@@ -297,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"loopback port (default {shared_host.DEFAULT_PORT}; 0 = any free port)")
     args = parser.parse_args(argv)
 
-    lock = shared_host.acquire_lock()           # before the heavy imports: see the module docstring
+    lock = shared_host.acquire_lock_wait()      # before the heavy imports: see the module docstring
     if lock is None:
         print("[shared-server] another server holds server.lock; exiting", flush=True)
         return 0

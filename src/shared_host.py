@@ -76,6 +76,27 @@ def acquire_lock():
     return fh
 
 
+LOCK_WAIT_S = 2.0        # how long a starting server keeps trying before it decides another one owns the lock
+_LOCK_POLL_S = 0.05
+
+
+def acquire_lock_wait(wait_s: float | None = None):
+    """``acquire_lock``, retried for ``wait_s`` (default ``LOCK_WAIT_S``) before giving up.
+
+    The lock is also taken, for an instant, by every helper that asks "is a server up?" (``lock_is_held``,
+    and ``healthy`` through it). A starting server that tried exactly once could land in one of those
+    instants and exit as if another server owned the lock, and the helper that started it never
+    respawns. A real owner holds the lock for the life of its process, so a few seconds of retries cost
+    a second server one pause and a crashed server's replacement nothing.
+    """
+    deadline = time.monotonic() + (LOCK_WAIT_S if wait_s is None else wait_s)
+    while True:
+        fh = acquire_lock()
+        if fh is not None or time.monotonic() >= deadline:
+            return fh
+        time.sleep(_LOCK_POLL_S)
+
+
 def release_lock(fh) -> None:
     try:
         if sys.platform == "win32":

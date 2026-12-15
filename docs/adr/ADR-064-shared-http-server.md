@@ -47,8 +47,19 @@ Source: `https://code.claude.com/docs/en/mcp.md`, "Use dynamic headers for custo
   fresh headers.
 - So the helper runs **before** the connection and can start the server. It has 10 s, so
   `code-indexer-connect` waits at most 8 s for the server to answer and prints the headers either way
-  (the token file is written before the heavy imports). A server still importing makes the first
-  connect fail; Claude Code then re-runs the helper on the retry.
+  (the token file is written before the heavy imports).
+- **The limit, stated plainly.** The docs say the helper is re-run on connect and on a 401 or 403 from
+  a tool call. They do not say Claude Code retries an initial HTTP connect that was refused, and this ADR
+  does not rely on it. A server still importing when the session connects refuses the connection, and the
+  helper, which ran before the server answered, has not registered the repo either. So **the first session
+  after a cold start or a crash can come up with this server disconnected**, and `/mcp` reconnect fixes
+  it: that runs the helper again, which finds the server up, registers the repo and prints the header.
+  Measured from the server's spawn to `/health` answering (this laptop, CPU, pythoncore-3.14, five starts in
+  a scratch shared dir, Log (d)): **10.9 s** for the first, coldest start and **6.6 to 6.9 s** for the four
+  after it, against the helper's 8 s cap and Claude Code's 10 s limit. A start with a warm file cache fits
+  (a crash recovery, a server restart); the first start after a reboot usually does not. Starting the
+  server before the first session removes the limit: run `code-indexer-connect` once by hand, or a logon
+  task, which is a follow-up and @edb's call.
 - The helper's working directory is the project directory for a project `.mcp.json` (so
   `code-indexer-connect` defaults `--repo` to its own working directory) and `~/.claude` for a user-scope
   entry (which must pass `--repo <path>`).
@@ -160,8 +171,14 @@ light) owns it:
 `connect.py` (standard library only) ensures the server is up, registers the repo, and prints
 `{"Authorization": "Bearer <token>"}` on stdout. A server is considered up when `server.lock` is held
 **and** `GET /health` with the token answers. If `server.json` is missing, the lock is free, or the probe
-fails, it starts one: it takes the lock itself, deletes the stale `server.json` and `token`, releases it,
-and starts `sys.executable shared_server.py` hidden and detached, then polls `/health` for up to 8 s.
+fails, it starts one, once per run: `sys.executable shared_server.py`, hidden and detached, and then polls
+`/health` for up to 8 s. **The helper changes no file itself.** The new server does it, in this order: it
+takes `server.lock`, **retrying for 2 s** (`shared_host.LOCK_WAIT_S`), then removes a killed predecessor's
+`server.json`, writes a fresh `token`, and only then binds the port, so a stale `server.json` is never
+read with a new token. The retry is needed because the helpers' own probes (`lock_is_held`, and `healthy`
+through it) take the lock for an instant; a server that tried once could land in one, exit as if another
+server owned the lock, and the helper that started it would never respawn it. A second server that finds
+the lock held by a real owner waits its 2 s and exits quietly.
 **The interpreter is the one that runs the helper**: it is documented, not hard-coded. Install with
 `pip install -e .` in the interpreter you want the server on; **pythoncore-3.14 is recommended**, which
 keeps VectorEnv's CPU-only torch out of a server every repo uses (B-051).
@@ -200,6 +217,8 @@ too, and every `subprocess` call this ADR adds passes it.
   same trust as the model host's token, and the same user.
 - A reindex now costs a process start (the child). Watchdog runs were already seconds to minutes.
 - A repo whose `[embeddings]` differ from the server's cannot be served by it; it keeps using stdio.
+- The first session after a cold start or a crash may come up disconnected and need `/mcp` reconnect
+  (section 1, "The limit, stated plainly").
 
 ## Alternatives considered
 
@@ -220,7 +239,9 @@ redirected, never this repo's index: (a) no token and a wrong token are each a 4
 have distinct `IndexState`s, generation counters, watchdogs and write locks, and a write lock held on A
 does not block B; (c) a read on A during A's reindex sees one generation, and B answers meanwhile; (d)
 closing a client session leaves the server up; (e) after the server process is killed,
-`code-indexer-connect` starts a new one with a different token; plus: repo A's tool call never reads
+`code-indexer-connect` starts a new one with a different token; a starting server whose lock is held for
+a moment (and probed in a loop, as four sessions opening at once do) retries and comes up, and one whose
+lock is never freed exits quietly after the wait; plus: repo A's tool call never reads
 repo B's index, config or files; the shared server never calls `os.chdir`; the token is in no captured
 log, response or argv. The five MCP Inspector steps and the measurements are in the Implementation Log.
 
@@ -342,6 +363,37 @@ directory never changed. The same property is pinned in the suite by
 `test_the_shared_server_never_changes_directory`. The check ran three times: the first two runs had script
 faults (the status parser read the wrong keys; the last assertion looked up the name of a file left from the
 first run), no server fault. The numbers above are the third, clean, run.
+
+### (d) Cold start: spawn to `/health`
+
+Driver `stageG_coldstart.py`: `connect.start_server()` (the helper's own spawn) in a scratch shared dir on
+CPU, then `shared_host.healthy()` polled every 50 ms; the server was killed between runs and each run started
+a new one. No repo was registered, so no model loaded: this is the interpreter, the imports and the bind,
+which is what the helper's 8 s wait races.
+
+| Start | 1 (coldest) | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Spawn to `/health` | 10.92 s | 6.94 s | 6.90 s | 6.75 s | 6.62 s |
+
+Four of five fit the 8 s cap. The coldest start, 10.9 s, did not, and is past Claude Code's 10 s limit
+for the helper too, so no longer wait would help. That is why section 1 says the first session after a cold start can come up
+disconnected, instead of leaning on a retry the docs do not describe.
+
+### Review 1 (three items, all taken)
+
+1. **A starting server could exit on a helper's lock probe.** `shared_server.main` tried `server.lock`
+   once; the helpers' `lock_is_held()` and `healthy()` take it for an instant. `main` now calls
+   `shared_host.acquire_lock_wait()`, which retries every 50 ms for `LOCK_WAIT_S` (2 s) before deciding
+   another server owns it. Two tests: `test_a_starting_server_waits_out_a_probe_that_holds_the_lock_for_a_moment`
+   runs the real `main()` in a thread, holds the lock for 0.6 s with a thread probing it every 5 ms, releases
+   it while `main()` is still acquiring, and asserts the server answers `/health`, keeps serving, and exits 0
+   with its files removed when stopped. With the wait set to 0 it fails (`main()` returns at once with
+   "another server holds server.lock"). `test_a_server_that_never_gets_the_lock_exits_quietly_after_the_wait`
+   covers the real owner: it waits, exits 0, writes no token or `server.json` and leaves the lock alone.
+2. **ADR section 7 did not match `connect.py`.** The code is right and the ADR now describes it: the helper
+   changes no file; the server takes the lock, removes the old `server.json`, writes a fresh token, then binds.
+3. **The retry claim.** Section 1 and the README no longer say Claude Code re-runs the helper after a refused
+   first connect. They state the limit, and (d) records the measured cold start against the 8 s cap.
 
 ### The suite
 

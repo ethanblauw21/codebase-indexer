@@ -565,6 +565,77 @@ def test_only_the_loopback_address_is_bound_and_every_child_hides_its_window():
     assert spawns and all({"creationflags"} & kws or {"start_new_session"} & kws for _, kws in spawns), spawns
 
 
+# ── a starting server and the helpers' lock probes ───────────────────────────
+
+def _main_in_a_thread(monkeypatch):
+    """`shared_server.main(["--port", "0"])` in a thread. Returns (thread, its return values, the uvicorn
+    servers it built, so a test can ask the real server to stop)."""
+    import uvicorn
+    import utf8_stdio
+    monkeypatch.setattr(utf8_stdio, "utf8_stdio", lambda: None)     # don't re-wrap pytest's captured streams
+    servers, result = [], []
+    real = uvicorn.Server
+
+    class Recording(real):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            servers.append(self)
+
+    monkeypatch.setattr(uvicorn, "Server", Recording)
+    return threading.Thread(target=lambda: result.append(shared_server.main(["--port", "0"])),
+                            daemon=True), result, servers
+
+
+def test_a_starting_server_waits_out_a_probe_that_holds_the_lock_for_a_moment(env, monkeypatch):
+    """Review 1, item 1: every helper's "is a server up?" check takes server.lock for an instant, and a
+    crashed server's replacement is started by exactly that kind of helper. The new server must not take
+    one such instant for another server's ownership and exit, because nothing would respawn it."""
+    held = shared_host.acquire_lock()
+    assert held is not None
+    thread, result, servers = _main_in_a_thread(monkeypatch)
+    stop_probing = threading.Event()
+
+    def probe():                                    # four sessions opening at once, polling the lock
+        while not stop_probing.is_set():
+            shared_host.lock_is_held()
+            time.sleep(0.005)
+
+    prober = threading.Thread(target=probe, daemon=True)
+    prober.start()
+    thread.start()
+    try:
+        time.sleep(0.6)                             # main() is inside its retries: the lock is held
+        assert result == [] and shared_host.read_server_json() is None
+        shared_host.release_lock(held)              # the window ends while main() is still acquiring
+        _until(lambda: shared_host.read_server_json() is not None, timeout=60, what="the server to come up")
+        status, body = shared_host.request(shared_host.read_server_json()["port"], shared_host.read_token(),
+                                           "GET", "/health")
+        assert status == 200 and body["ok"] is True
+        assert result == []                         # still serving, it did not exit
+    finally:
+        stop_probing.set()
+        for server in servers:
+            server.should_exit = True
+        thread.join(60)
+        prober.join(10)
+    assert result == [0]
+    assert shared_host.read_server_json() is None and not shared_host.lock_is_held()
+
+
+def test_a_server_that_never_gets_the_lock_exits_quietly_after_the_wait(env, monkeypatch, capsys):
+    monkeypatch.setattr(shared_host, "LOCK_WAIT_S", 0.3)
+    held = shared_host.acquire_lock()
+    started = time.monotonic()
+    try:
+        assert shared_server.main(["--port", "0"]) == 0
+        assert time.monotonic() - started >= 0.3                    # it did wait
+        assert "another server holds server.lock" in capsys.readouterr().out
+        assert shared_host.read_token() is None and shared_host.read_server_json() is None
+        assert shared_host.lock_is_held()                           # and left the real owner's lock alone
+    finally:
+        shared_host.release_lock(held)
+
+
 # ── (e) a killed server is replaced, with a new token ────────────────────────
 
 def test_after_the_server_is_killed_the_helper_starts_a_new_one_with_a_new_token(env, monkeypatch, capsys):

@@ -10,8 +10,12 @@ connection, and merges the JSON object the command prints into the request heade
 
 The token is the one thing this prints on purpose, and only to the caller's stdout. It is never an
 argv, an environment variable or a log line. Claude Code gives a helper 10 s, so the wait for a
-cold server is capped at 8 s: the header is printed either way, and a server still booting makes
-the first connect fail, after which Claude Code runs the helper again.
+cold server is capped at 8 s: the header is printed either way. A server still booting (6.6 to
+10.9 s measured, ADR-064 Log (d)) refuses the connect that follows, and Claude Code is not known to
+retry that: the session may come up disconnected until `/mcp` reconnect runs this helper again.
+
+The helper changes no file itself: the server it starts takes the lock, removes the old
+``server.json``, writes the fresh token and then binds (ADR-064 section 7).
 
 Standard library plus ``repo_context`` (for the URL key); no indexer imports.
 """
@@ -106,10 +110,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"code-indexer-connect: {body.get('error', f'HTTP {status}')}", file=sys.stderr)
             return 2
     else:
-        # A cold server is still importing (about 15 s). Print the header anyway: the connect
-        # that follows is refused, and Claude Code then runs this helper again, which registers.
-        print("code-indexer-connect: the shared server is still starting; run again to register "
-              f"{repo}", file=sys.stderr)
+        # A cold server is still importing (6.6 to 10.9 s measured). Print the header anyway: the
+        # connect that follows is refused, and the repo is not registered yet. `/mcp` reconnect runs
+        # this helper again, which finds the server up and registers it.
+        print("code-indexer-connect: the shared server is still starting; reconnect (/mcp) or run "
+              f"this again to register {repo}", file=sys.stderr)
     print(json.dumps({"Authorization": f"Bearer {token}"}))
     return 0
 

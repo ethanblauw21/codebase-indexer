@@ -25,7 +25,7 @@ In `%LOCALAPPDATA%\code-indexer\shared-server\` (override with `CODE_INDEXER_SHA
 
 | File | Holds |
 |---|---|
-| `server.lock` | An OS lock held while the server process lives. One server per user. The OS frees it when the process dies. |
+| `server.lock` | An OS lock held while the server process lives. One server per user. The OS frees it when the process dies. A starting server retries it for 2 s (the helpers' probes take it for an instant) before it decides another server owns it. |
 | `token` | This launch's bearer token. New on every launch. Never in an argv, an environment variable, a log or a tool result. |
 | `server.json` | `{"port", "pid", "started_at"}`, written once the server is listening. |
 | `repos.json` | Registered repo roots, so a restarted server mounts them again. |
@@ -69,8 +69,9 @@ the key, and nothing is mounted.
 
 Claude Code's `headersHelper` for the entry. It checks that the lock is held **and** `/health` answers;
 if not, it starts `shared_server.py` hidden and detached (`CREATE_NO_WINDOW`), waits up to 8 s,
-registers the repo and prints `{"Authorization": "Bearer <token>"}`. The server starts with the
-interpreter that runs the helper. Exit codes: 0 header printed, 1 no token or registration failed,
+registers the repo and prints `{"Authorization": "Bearer <token>"}`. The helper changes no file itself:
+the server takes the lock, removes the old `server.json`, writes the new token, then binds. The server
+starts with the interpreter that runs the helper. Exit codes: 0 header printed, 1 no token or registration failed,
 2 the server refused the repo (message on stderr).
 
 ## When something is wrong
@@ -78,7 +79,7 @@ interpreter that runs the helper. Exit codes: 0 header printed, 1 no token or re
 | Symptom | Look at |
 |---|---|
 | 401 on every call | The token changed (the server restarted). Claude Code re-runs the helper on a 401; reconnect the session if it doesn't. |
-| First connect fails right after a cold start | The server was still importing (about 15 s). The helper's second run finds it up. |
+| The server shows disconnected on the first session after a cold start or a crash | The server was still importing (6.6 to 10.9 s measured) and the helper waits 8 s at most. Claude Code is not known to retry a refused first connect: run `/mcp` and reconnect. The helper then finds the server up and registers the repo. |
 | A repo's URL answers 404 | The repo isn't registered: run `code-indexer-connect --repo <path>`. |
 | 409 when registering | The repo's `[embeddings]` differ from the server's; the message names the keys. Use stdio for that repo. |
 | Server won't start | `server.log` in the shared directory. A second server exits quietly when the lock is held. |

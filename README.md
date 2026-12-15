@@ -282,6 +282,11 @@ Put this in the repo's `.mcp.json`:
   `{"Authorization": "Bearer <token>"}`. The token is read from a per-user file, so it never goes into
   a config file or a command line. Trust the folder first: Claude Code does not run a project's helper
   before that.
+- **The first session after a cold start can come up disconnected.** The helper waits at most 8 s for
+  the server, which takes 6.6 to 10.9 s to answer on the author's laptop (ADR-064, Log (d)), and Claude
+  Code's docs describe no retry of a refused first connect. If the server shows as disconnected, run
+  `/mcp` and reconnect: the helper runs again, finds the server up, registers the repo and prints the
+  header. To avoid it, run `code-indexer-connect` once (it starts the server) before opening sessions.
 - **The CLI form** `claude mcp add --transport http codebase-indexer http://127.0.0.1:47531/mcp/<repo-key>`
   writes the URL. Its `--header` option takes one fixed value, which goes stale at the next launch, so
   add the `headersHelper` line to the entry it wrote instead.
