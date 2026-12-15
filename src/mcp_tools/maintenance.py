@@ -10,6 +10,7 @@ import shutil
 import sqlite3
 
 import MCPServer as srv
+import repo_context
 
 
 @srv._tool(reads_index=False, destructiveHint=True, idempotentHint=False)
@@ -29,17 +30,19 @@ def reindex(changed_files_only: bool = True) -> str:
 
     Returns a summary of chunks added/updated/removed, then reloads the in-memory indexes.
     """
-    from incremental_indexer import INDEX_DIR
     from index_lock import WRITE_LOCK, IndexBusy, acquire, worktree_refusal
     # ADR-038 (B-053): parallel-work worktrees never drive a rebuild. Raised, not
     # returned, so the client sees isError rather than a successful refusal.
-    refusal = worktree_refusal(os.getcwd())
+    refusal = worktree_refusal(srv._repo_root())
     if refusal:
         raise RuntimeError(f"reindex refused: {refusal}")
     # ADR-036: a watchdog reindex in flight in this process finishes first; this one
     # then runs alone. ADR-038: a run in ANOTHER process is not waited on (it can take
     # an hour); the call fails at once and names it.
-    with srv._reindex_lock:
+    with srv._slot().reindex_lock:
+        if repo_context.current() is not None:
+            return _reindex_via_writer(changed_files_only)      # ADR-064 §4: a shared server's write
+        INDEX_DIR = srv._index_dir()
         try:
             with acquire(INDEX_DIR, WRITE_LOCK, "reindex tool"):
                 return srv._reindex(changed_files_only)
@@ -48,6 +51,24 @@ def reindex(changed_files_only: bool = True) -> str:
                 f"reindex refused: another process is writing this index ({exc}). "
                 f"Its run picks up the current files; call index_status after it finishes."
             ) from exc
+
+
+def _reindex_via_writer(changed_files_only: bool) -> str:
+    """A shared server's `reindex` (ADR-064 §4): the write runs in a hidden child whose working
+    directory is this repo, which takes `write.lock` itself. This process then swaps in the
+    state it wrote, the same swap the watchdog uses. Call it holding the repo's `reindex_lock`."""
+    import repo_writer
+    ctx = repo_context.current()
+    code, text = repo_writer.run_writer(ctx.root, ["reindex"] if changed_files_only
+                                        else ["reindex", "--full"])
+    if code == repo_writer.BUSY:
+        raise RuntimeError(
+            f"reindex refused: another process is writing this index ({text}). "
+            f"Its run picks up the current files; call index_status after it finishes.")
+    if code != 0:
+        raise RuntimeError(f"reindex failed (the writer exited {code}):\n{text}")
+    srv._reload_indexes()
+    return text
 
 
 def _freshness_target(cwd: str) -> tuple[str | None, str]:
@@ -66,12 +87,12 @@ def _freshness_line(db_path: str) -> str:
     """One line saying whether the index matches its target, or "" when git can't say."""
     import subprocess
     from db import CodeDB
-    ref, target = _freshness_target(os.getcwd())
+    ref, target = _freshness_target(srv._repo_root())
     try:
         with CodeDB(db_path) as db:
             last = db.meta_get("last_indexed_commit")
         curr = subprocess.check_output(
-            ["git", "rev-parse", target], text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL
+            ["git", "rev-parse", target], text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=srv._repo_root()
         ).strip()
     except (sqlite3.Error, FileNotFoundError, subprocess.CalledProcessError):
         return ""   # no index, git not installed, not a repo, or the ref is gone
@@ -79,21 +100,26 @@ def _freshness_line(db_path: str) -> str:
         return ""
     if ref is not None:
         from index_location import ref_display
-        target = ref_display(os.getcwd(), ref)
+        target = ref_display(srv._repo_root(), ref)
     if last == curr:
         return f"index: {last[:8]} (== {target}; current)\n"
     return (f"index: {last[:8]}  {target}: {curr[:8]}  ⚠️ STALE"
             + (" (the watching server follows it)" if ref else "") + "\n")
 
 
-def _reindex(changed_files_only: bool) -> str:
-    """The body of `reindex`. Call it holding `_reindex_lock`."""
+def _reindex(changed_files_only: bool, reload: bool = True) -> str:
+    """The body of `reindex`. Call it holding `_reindex_lock`.
+
+    ``reload=False`` is the shared server's writer child (ADR-064): it writes the index and
+    leaves the in-memory reload to the server process that asked.
+    """
     import sys
     import io
     import os
     import sqlite3
-    from incremental_indexer import run_incremental, INDEX_DIR, TIER_CONFIGS
+    from incremental_indexer import run_incremental, TIER_CONFIGS
     from db import CodeDB
+    INDEX_DIR = srv._index_dir()
 
     print(f"\n[MCP] reindex: changed_files_only={changed_files_only}")
 
@@ -148,7 +174,8 @@ def _reindex(changed_files_only: bool) -> str:
             # ADR-049: removed only once the restore has finished; a kill before
             # this line leaves the backup for the next full rebuild to restore.
             shutil.rmtree(_backup_dir, ignore_errors=True)
-            srv._reload_indexes()
+            if reload:
+                srv._reload_indexes()
             print("[MCP] reindex: full rebuild failed; the previous index was restored")
         raise
     finally:
@@ -159,7 +186,8 @@ def _reindex(changed_files_only: bool) -> str:
 
     # Reload in-memory state so subsequent MCP tool calls see the updated index. The
     # same swap the watchdog uses, so both retrievers are reset (#51).
-    srv._reload_indexes()
+    if reload:
+        srv._reload_indexes()
 
     # ADR-025 §3: restore preserved stamps for files whose content survived the full
     # rebuild unchanged (hash match). Genuinely-changed files keep the git-backdated
@@ -210,8 +238,9 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
     import os
     import subprocess
     from datetime import datetime, timedelta, timezone
-    from incremental_indexer import INDEX_DIR, CHUNKER_VERSION, chunker_version_warning
+    from incremental_indexer import CHUNKER_VERSION, chunker_version_warning
     from db import CodeDB
+    INDEX_DIR = srv._index_dir()
 
     db_path = os.path.join(INDEX_DIR, "graph.db")
     if not os.path.exists(db_path):
@@ -278,15 +307,15 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
     ]
 
     # ADR-042 §5: a git-mode index is current when it matches its ref, not HEAD.
-    ref, target = _freshness_target(os.getcwd())
+    ref, target = _freshness_target(srv._repo_root())
     if last_commit:
         try:
             curr = subprocess.check_output(
-                ["git", "rev-parse", target], text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL
+                ["git", "rev-parse", target], text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=srv._repo_root()
             ).strip()
             if ref is not None:
                 from index_location import ref_display
-                lines.append(f"source:              git:{ref_display(os.getcwd(), ref)} "
+                lines.append(f"source:              git:{ref_display(srv._repo_root(), ref)} "
                              "(a commit, not this folder)")
             if curr == last_commit:
                 lines.append(f"last_indexed_commit: {last_commit[:8]} (== {target}; index current)")
@@ -298,7 +327,7 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
                 try:
                     diverged = subprocess.check_output(
                         ["git", "diff", "--name-only", last_commit, target],
-                        text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                        text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=srv._repo_root(),
                     ).strip()
                     for f in diverged.splitlines():
                         if f:
@@ -311,7 +340,7 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
                 try:
                     mine = subprocess.check_output(
                         ["git", "diff", "--name-only", f"{last_commit}...HEAD"],
-                        text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+                        text=True, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, cwd=srv._repo_root(),
                     ).split()
                     lines.append(
                         f"your HEAD vs index:  {len(mine)} file(s) differ — list them with "

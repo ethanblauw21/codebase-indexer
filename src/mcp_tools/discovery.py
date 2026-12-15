@@ -89,7 +89,7 @@ def find_test_coverage(source_file: str, target_symbol: str = "",
         norm_path = norm_path[2:]
     if os.path.isabs(source_file):
         try:
-            rel = os.path.relpath(source_file, os.getcwd()).lower().replace('\\', '/')
+            rel = os.path.relpath(source_file, srv._repo_root()).lower().replace('\\', '/')
         except ValueError:          # another drive on Windows: keep the name only
             rel = '..'
         norm_path = norm_path.split('/')[-1] if rel.startswith('..') else rel

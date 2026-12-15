@@ -24,7 +24,7 @@ def _require_index(db) -> None:
     if not db.has_files():
         raise RuntimeError(
             "No index here: graph.db holds no files. The server indexes the directory it "
-            f"was started in ({os.getcwd()}); build it there first.")
+            f"was started in ({srv._repo_root()}); build it there first.")
 
 
 def _indexed_path(db, file: str) -> str:
@@ -37,7 +37,7 @@ def _indexed_path(db, file: str) -> str:
     if not raw:
         raise ValueError("file is required: a repo-relative path such as 'src/db.py'")
     p = raw.replace("\\", "/")
-    root = os.getcwd().replace("\\", "/").rstrip("/")
+    root = srv._repo_root().replace("\\", "/").rstrip("/")
     if p.lower().startswith(root.lower() + "/"):
         p = p[len(root) + 1:]
     while p.startswith("./"):
@@ -52,7 +52,7 @@ def _indexed_path(db, file: str) -> str:
         raise ValueError(f"'{file}' matches {len(hits)} indexed files; pass one of:\n"
                          + "".join(f"  {h}\n" for h in hits))
     msg = f"'{file}' is not in the index."
-    if os.path.isfile(os.path.join(os.getcwd(), p)):
+    if os.path.isfile(os.path.join(srv._repo_root(), p)):
         msg += (" The file exists, so it is excluded by [ignore], not a language the "
                 "indexer parses, or not indexed yet; Read it directly.")
     near = db.find_file_paths(p.rsplit("/", 1)[-1]) if "/" in p else []
@@ -126,10 +126,10 @@ def _open_source(db):
     from source import GitCommitSource, GitError, WorkingTreeSource
     where = _source_label(db)
     if where is None:
-        return WorkingTreeSource(os.getcwd()), None
+        return WorkingTreeSource(srv._repo_root()), None
     commit = srv._index_source(db)[1]
     try:
-        return GitCommitSource(os.getcwd(), commit), where
+        return GitCommitSource(srv._repo_root(), commit), where
     except GitError as exc:
         raise RuntimeError(f"Cannot read the indexed commit {commit[:10]}: {exc}") from exc
 
@@ -148,7 +148,7 @@ def _file_unchanged(db, path: str) -> bool:
         return blob == rec["content_hash"]
     from source import md5_file
     try:
-        return md5_file(os.path.join(os.getcwd(), path)) == rec["content_hash"]
+        return md5_file(os.path.join(srv._repo_root(), path)) == rec["content_hash"]
     except OSError:
         return False
 
@@ -440,7 +440,7 @@ def changed_symbols(ref: str, blast_radius: bool = False, limit: int = 100) -> s
     try:
         srv._git_run("rev-parse", "--show-toplevel")
     except RuntimeError as exc:
-        raise RuntimeError(f"changed_symbols needs a git repository: {os.getcwd()} is not "
+        raise RuntimeError(f"changed_symbols needs a git repository: {srv._repo_root()} is not "
                            f"inside one ({exc})") from exc
     base_ref = srv._verify_ref(ref)
 

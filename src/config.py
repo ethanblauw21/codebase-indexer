@@ -12,7 +12,8 @@ Consumers: the embedder (``core.py``, ADR-009 §P1), the reranker and fusion mod
 (``hybrid_retriever.py``), the eval harness (``tools/coir_eval.py``), and the
 summarizer (ADR-026 — the accessors at the bottom of this module).
 
-This module is deliberately a **leaf**: it imports only ``os`` and ``tomllib``.
+This module is deliberately a **leaf**: it imports only ``os``, ``tomllib`` and the
+standard-library ``contextlib``/``contextvars``.
 Config accessors live here rather than in the modules that consume them so that
 ``incremental_indexer`` can ask whether summarization is enabled without importing
 ``summarizer`` (and therefore torch). Do not add imports of sibling ``src``
@@ -20,8 +21,35 @@ modules — ADR-026 §2 depends on this staying acyclic.
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import os
 import tomllib
+
+# ADR-064: the repo this call is about. A shared server serves several repos from one process, so
+# "the repo" can't be the process's working directory. Unset (stdio, the CLI, tests), it IS the
+# working directory, so every caller behaves exactly as before.
+_bound_root: contextvars.ContextVar[str | None] = contextvars.ContextVar("repo_root", default=None)
+
+
+def current_root() -> str:
+    """The repo root this call works on: the bound one (ADR-064), else the working directory."""
+    return _bound_root.get() or os.getcwd()
+
+
+def bound_root() -> str | None:
+    """The root a shared server bound for this call, or None (stdio: nothing is bound)."""
+    return _bound_root.get()
+
+
+@contextlib.contextmanager
+def bind_root(root: str):
+    """Make ``root`` the repo for everything this task, and the threads it starts, calls."""
+    token = _bound_root.set(os.path.abspath(root))
+    try:
+        yield
+    finally:
+        _bound_root.reset(token)
 
 
 def find_config_path(start_dir: str | None = None) -> str | None:
@@ -38,7 +66,7 @@ def find_config_path(start_dir: str | None = None) -> str | None:
     ``.git`` is tested with ``exists`` rather than ``isdir`` on purpose: worktrees and
     submodules record it as a file.
     """
-    d = os.path.abspath(start_dir or os.getcwd())
+    d = os.path.abspath(start_dir or current_root())
     while True:
         candidate = os.path.join(d, "indexer.toml")
         if os.path.isfile(candidate):
