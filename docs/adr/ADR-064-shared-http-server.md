@@ -226,5 +226,127 @@ log, response or argv. The five MCP Inspector steps and the measurements are in 
 
 ## Implementation Log
 
-*(To be filled as the work lands: commits, the Inspector results, the 4-session comparison and the
-read-during-reindex check.)*
+### Commits
+
+1. `e996e02` this ADR (`proposed`) and B-080.
+2. `cc21d17` the implementation: `src/repo_context.py`, `shared_host.py`, `shared_server.py`,
+   `repo_writer.py`, `connect.py`; the per-repo root and index dir threaded through `src/mcp_tools/*.py` and
+   `MCPServer.py`; the `code-indexer-connect` script and the new modules in `pyproject.toml`;
+   `tests/test_shared_server.py`.
+3. The reference page `docs/agents/shared-server.md`, the README section, the roadmap and docs-map lines, and
+   this log.
+
+No existing test file changed (`git diff c1dbe85..HEAD --stat -- tests/` lists only
+`tests/test_shared_server.py`).
+
+### Measured on
+
+Windows 11 (10.0.26300), 14 logical CPUs, laptop on the interpreter this ADR recommends:
+`C:\Users\edb\AppData\Local\Python\pythoncore-3.14-64\python.exe` (3.14.4), torch 2.9.0+cu129 (CUDA built,
+`cuda_available=False`: the runs set `CODE_INDEXER_DEVICE=cpu` and `CUDA_VISIBLE_DEVICES=-1`), faiss 1.14.3.
+Everything below ran on CPU against two scratch repos (`repo-a`: `auth.py`, `session.py`, `test_auth.py`,
+`unused.py`; `repo-b`: `billing.py`, `ledger.py`, `test_billing.py`), each `git init` + one commit, each
+indexed once with `python -X utf8 src/incremental_indexer.py` (summarization off), under a scratch shared
+dir (`CODE_INDEXER_SHARED_DIR`). Never this repo's `.code-index`. The scripts and their outputs are kept
+with the review (`evidence/` in the link's files folder); `.cache/adr-064/` in the worktree (git-ignored)
+holds the same JSON.
+
+One trap for the next person: scratch repos with `.py` files placed *inside* the worktree make
+`tests/test_scan_policy.py::test_this_repo_scans_to_source_only` fail (`.cache` becomes a scanned tree). The
+Inspector run's scratch repos were deleted afterwards and the 4-session run's were built under the job's temp
+folder instead.
+
+### (a) The five MCP Inspector steps
+
+`npx -y @modelcontextprotocol/inspector@2.8.0 --cli ...`, pinned, from a driver that wrote each call as
+`cmd /s /c "npx ... 1> out.json 2> out.err"` (the form in `~/.claude/docs/mcp-inspector.md`; the driver was a
+Python script, not a PowerShell prompt). The server was `code-indexer-serve --http` started by
+`code-indexer-connect` against the scratch shared dir; the bearer token was that scratch server's own fresh
+per-launch token, passed with `--header` (it appears on the Inspector's command line, which is why it must
+be a throwaway) and dead as soon as the scratch server was stopped. Every saved output was searched for the
+token before it was kept: none held it; the server's log (425,683 characters) held neither the token nor
+`Bearer `.
+
+1. **List, strict, exit 0.** `--server-url http://127.0.0.1:<port>/mcp/<repo-key> --transport http --method
+   tools/list --strict --format json`: exit 0, 17 tools. The same listing from the stdio server
+   (`python src/MCPServer.py`, `--cwd` the scratch repo) is byte-identical JSON, same names in the same order.
+2. **Every tool, valid and bad arguments.** 37 calls, one valid and at least one bad per tool (a missing
+   required argument, a bad type, or a name that is not there; 17 tools, no tool without a case). Every valid
+   call exited 0 with `isError: false`; every bad one exited 5 with `isError: true` and an
+   `Error executing tool ...` body, none a success carrying an error message. `reindex` was called with
+   `changed_files_only=true` on a scratch index only (13.9 s). Repo A's saved answers never mention repo B's
+   content (a search of all of them for `billing`, `Invoice` and `ledger` finds nothing).
+3. **No token, and a wrong token: exit 3 both.** The Inspector reports it as `auth_required` ("Interactive
+   OAuth requires a TTY"): it treats any 401 as an OAuth challenge. The 401 itself, with
+   `WWW-Authenticate: Bearer`, is asserted in `tests/test_shared_server.py` (a), for every path.
+4. **The listing.** 16 tools declare `readOnlyHint: true`; `reindex` is the one write tool
+   (`readOnlyHint: false`, `destructiveHint: true`, `idempotentHint: false`); none is missing the hint. Total
+   description text 11,987 characters over 17 tools, the largest `map_module_communities` (1,266),
+   `find_test_coverage` (1,079), `what_writes` (961), `investigate_architecture` (876): unchanged from
+   stdio, since the descriptions are the same objects. `reindex` has no gate that hides it today, and all 17
+   tools are listed.
+5. **Saved.** `inspector/` (listing, no-token and wrong-token output, `calls/` with a `.json` and `.err`
+   per call), and the covering pytest is `tests/test_shared_server.py`.
+
+### (b) 4 stdio servers against 1 shared server plus 4 HTTP sessions
+
+Driver `stageE_measure.py` (the Python `mcp` client standing in for four Claude Code sessions), CPU, same
+per-session workload in both conditions: `initialize`, `tools/list`, `get_file_outline`, `index_status`.
+Sessions 1-2 on repo A and 3-4 on repo B (two repos, as on 2026-12-14). Working set is psutil's `rss` (the
+Windows working set), private is the process's private bytes, both summed over the server's Python processes;
+the driver is not counted. Working sets of processes that share DLL pages double count in a plain sum, which
+is why private bytes are listed too.
+
+- Stdio: each session spawns `python src/MCPServer.py` with `cwd=<repo>`.
+- Shared: `code-indexer-connect --repo <repo> --wait 90` for each repo (the first starts the server hidden
+  and detached; the second finds it up), then four `streamablehttp_client` sessions to
+  `http://127.0.0.1:<port>/mcp/<repo-key>` with the bearer header.
+
+| After the workload | Python processes | Working set | Private bytes |
+|---|---|---|---|
+| 4 stdio servers | 4 (736-740 MB each) | 2,955 MB | 4,724 MB |
+| 1 shared server, 4 HTTP sessions | 1 | 740 MB | 1,183 MB |
+
+All 8 sessions listed 17 tools. The two helper calls (repo A starts the server, repo B finds it up) took
+10.6 s in total, ending with the server answering `/health`. I did not time the stdio start-up separately,
+so there is no start-up comparison. When the four HTTP sessions closed the server stayed up
+(`healthy()` true, 741 MB).
+
+What this does not show: neither condition had searched yet. One `semantic_code_search` on the shared server
+loads its CPU embedder once, for every repo: 5,885 MB working set, 7,288 MB private (about 5.1 GB more).
+A stdio server loads its own copy at its first search, so four searching stdio sessions would each pay
+that. I did not run it (four CPU embedders is about 20 GB more), so the saving at search time is inferred
+from the one-search figure, not measured. On GPU the embedder lives elsewhere and the figures differ; this
+ADR's measurements are CPU only, as the contract requires. The live switch, and a real-session
+after-measurement, are @edb's step.
+
+### (c) A read during a reindex
+
+Driver `stageF_reindex_reads.py` against the running scratch server: two HTTP sessions on repo A (one
+reading, one calling `reindex(changed_files_only=True)` after a new file was written) and one on repo B. The
+readers alternate `get_file_outline` and `index_status` as fast as they can while the reindex runs.
+
+- Reindex of A: 29.8 s, `isError=false`.
+- During it: A answered 312 reads and B 316, **0 errors on either**.
+- All 156 `get_file_outline` answers on A held the file's outline (the read never saw a missing file).
+- `index_status` on A reported `(files, tier1, tier2, tier3 vectors)` = `(6, 10, 6, 6)` until the swap and
+  `(7, 12, 7, 7)` after it, in that order and nothing in between: each answer is one generation, never a
+  mix such as 6 files with 12 vectors. B stayed `(3, 5, 3, 3)` throughout.
+- B's `get_file_outline` latency while A reindexed: median 16 ms, max 113 ms (idle median 9 ms).
+- After the reindex, the new file's outline was served on A.
+
+The reindex ran in the repo-writer child with `cwd=<repo root>` (section 4); the server's own working
+directory never changed. The same property is pinned in the suite by
+`test_reads_answer_during_a_reindex_and_the_swap_is_one_generation`,
+`test_a_call_that_straddles_a_swap_reads_one_generation` and
+`test_the_shared_server_never_changes_directory`. The check ran three times: the first two runs had script
+faults (the status parser read the wrong keys; the last assertion looked up the name of a file left from the
+first run), no server fault. The numbers above are the third, clean, run.
+
+### The suite
+
+`python -m pytest tests/test_shared_server.py tests/ -q --deselect
+"tests/test_adapter_snapshots.py::test_snapshot_matches_golden[sample.cpp]"`: **1,109 passed, 2 skipped,
+1 deselected, 0 failed** (7 min 16 s, CPU). `tests/test_shared_server.py` is 24 of them. An earlier run,
+while scratch repos with `.py` files still sat in `.cache/`, had 1 failure
+(`test_this_repo_scans_to_source_only`); it passes once they are gone, as the trap above says.

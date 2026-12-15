@@ -59,7 +59,8 @@ def _until(cond, timeout=30.0, what="the condition"):
 def make_repo(root: Path, word: str, *, index_dir: str = ".code-index") -> Path:
     """A git repo holding app.py (returning `word`) and a finished scratch index of it."""
     root.mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(root)], check=True, stdin=subprocess.DEVNULL)
+    subprocess.run(["git", "init", "-q", str(root)], check=True, stdin=subprocess.DEVNULL,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     text = f'def top():\n    return "{word}"\n'
     (root / "app.py").write_text(text, encoding="utf-8")
     if index_dir != ".code-index":
@@ -261,7 +262,8 @@ def test_a_write_lock_held_on_one_repo_does_not_block_another(two_repos, shared)
 
     def other_process_sees(index_dir):
         done = subprocess.run([sys.executable, "-c", probe, str(SRC), index_dir], capture_output=True,
-                              text=True, stdin=subprocess.DEVNULL)
+                              text=True, stdin=subprocess.DEVNULL,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return done.stdout.strip()
 
     with index_lock.acquire(ca.index_dir, index_lock.WRITE_LOCK, "test"):
