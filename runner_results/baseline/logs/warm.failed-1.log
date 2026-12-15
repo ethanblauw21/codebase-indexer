@@ -1,0 +1,69 @@
+cached: BAAI/bge-code-v1 -> C:\Users\edb\.cache\huggingface\hub\models--BAAI--bge-code-v1\snapshots\bd67852057c5d7ddcc7b8234d9d6c410117ed851
+downloading Qwen/Qwen3-Reranker-0.6B ...
+Fetching 14 files:   0%|          | 0/14 [00:00<?, ?it/s]D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\file_download.py:143: UserWarning: `huggingface_hub` cache-system uses symlinks by default to efficiently store duplicated files but your machine does not support them in C:\Users\edb\.cache\huggingface\hub\models--Qwen--Qwen3-Reranker-0.6B. Caching files will still work but in a degraded version that might require more space on your disk. This warning can be disabled by setting the `HF_HUB_DISABLE_SYMLINKS_WARNING` environment variable. For more details, see https://huggingface.co/docs/huggingface_hub/how-to-cache#limitations.
+To support symlinks on Windows, you either need to activate Developer Mode or to run Python as an administrator. In order to activate developer mode, see this article: https://docs.microsoft.com/en-us/windows/apps/get-started/enable-your-device-for-development
+  warnings.warn(message)
+Fetching 14 files:  43%|████▎     | 6/14 [00:00<00:01,  7.87it/s]
+Xet Storage is enabled for this repo, but the 'hf_xet' package is not installed. Falling back to regular HTTP download. For better performance, install the package with: `pip install huggingface_hub[hf_xet]` or `pip install hf_xet`
+Traceback (most recent call last):
+  File "D:\dep_gate\codebase-indexer\tools\dep_pair_gate.py", line 607, in worker_warm
+    path = snapshot_download(repo, local_files_only=True)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\utils\_validators.py", line 114, in _inner_fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\_snapshot_download.py", line 230, in snapshot_download
+    raise LocalEntryNotFoundError(
+huggingface_hub.errors.LocalEntryNotFoundError: Cannot find an appropriate cached snapshot folder for the specified revision on the local disk and outgoing traffic has been disabled. To enable repo look-ups and downloads online, pass 'local_files_only=False' as input.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "D:\dep_gate\codebase-indexer\tools\dep_pair_gate.py", line 1404, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "D:\dep_gate\codebase-indexer\tools\dep_pair_gate.py", line 1398, in main
+    return worker_warm(args) if args.what == "warm" else worker_probe(args)
+           ^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\codebase-indexer\tools\dep_pair_gate.py", line 611, in worker_warm
+    path = snapshot_download(repo)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\utils\_validators.py", line 114, in _inner_fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\_snapshot_download.py", line 332, in snapshot_download
+    thread_map(
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\tqdm\contrib\concurrent.py", line 191, in thread_map
+    return _executor_map(ThreadPoolExecutor, fn, *iterables, **tqdm_kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\tqdm\contrib\concurrent.py", line 163, in _executor_map
+    return list(ex.map(
+           ^^^^^^^^^^^^
+  File "C:\Users\edb\AppData\Local\Python\pythoncore-3.12-64\Lib\concurrent\futures\_base.py", line 619, in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\edb\AppData\Local\Python\pythoncore-3.12-64\Lib\concurrent\futures\_base.py", line 317, in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\edb\AppData\Local\Python\pythoncore-3.12-64\Lib\concurrent\futures\_base.py", line 449, in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\edb\AppData\Local\Python\pythoncore-3.12-64\Lib\concurrent\futures\_base.py", line 401, in __get_result
+    raise self._exception
+  File "C:\Users\edb\AppData\Local\Python\pythoncore-3.12-64\Lib\concurrent\futures\thread.py", line 59, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\_snapshot_download.py", line 306, in _inner_hf_hub_download
+    return hf_hub_download(
+           ^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\utils\_validators.py", line 114, in _inner_fn
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\file_download.py", line 1014, in hf_hub_download
+    return _hf_hub_download_to_cache_dir(
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\file_download.py", line 1188, in _hf_hub_download_to_cache_dir
+    _create_symlink(blob_path, pointer_path, new_blob=True)
+  File "D:\dep_gate\W\baseline\venv\Lib\site-packages\huggingface_hub\file_download.py", line 738, in _create_symlink
+    os.symlink(src_rel_or_abs, abs_dst)
+OSError: [WinError 1314] A required privilege is not held by the client: '..\\..\\..\\blobs\\d2c77fa4fc4e2bdba0fbd2caa97f7272f7c9e967' -> 'C:\\Users\\edb\\.cache\\huggingface\\hub\\models--Qwen--Qwen3-Reranker-0.6B\\snapshots\\e61197ed45024b0ed8a2d74b80b4d909f1255473\\1_LogitScore\\config.json'

@@ -1,0 +1,7 @@
+[core] embed_batch: 10 texts...
+[core] Loading embedding model: BAAI/bge-code-v1 (device=cpu, dtype=float32) ...
+`torch_dtype` is deprecated! Use `dtype` instead!
+Loading checkpoint shards:   0%|          | 0/2 [00:00<?, ?it/s]Loading checkpoint shards:  50%|█████     | 1/2 [00:00<00:00,  7.78it/s]Loading checkpoint shards: 100%|██████████| 2/2 [00:00<00:00, 12.00it/s]
+[core] Embedding model ready.
+[core] embed_batch done.
+[dep_pair_gate] embeddings probe wrote D:\dep_gate\W\baseline\raw\embeddings.json in 37.2s

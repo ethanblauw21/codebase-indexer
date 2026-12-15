@@ -1,0 +1,67 @@
+{
+  "scores": [
+    {
+      "id": "r1-hit",
+      "score": 0.9993438124656677
+    },
+    {
+      "id": "r1-miss",
+      "score": 7.319512224057689e-05
+    },
+    {
+      "id": "r2-hit",
+      "score": 0.9990457892417908
+    },
+    {
+      "id": "r2-miss",
+      "score": 0.00010919393389485776
+    },
+    {
+      "id": "r3-hit",
+      "score": 0.9985440969467163
+    },
+    {
+      "id": "r3-miss",
+      "score": 1.8910928702098317e-05
+    },
+    {
+      "id": "r4-hit",
+      "score": 0.9991174340248108
+    },
+    {
+      "id": "r4-miss",
+      "score": 7.334671863645781e-06
+    }
+  ],
+  "model_id": "Qwen/Qwen3-Reranker-0.6B",
+  "device": "cpu",
+  "reranker_class": "Qwen3Reranker",
+  "python": "3.12.10",
+  "probe_set_id": "dep-gate-probes-v1",
+  "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66",
+  "env": {
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "CUDA_VISIBLE_DEVICES": "-1",
+    "CODE_INDEXER_DEVICE": "cpu"
+  },
+  "versions_seen": {
+    "transformers": "5.10.1",
+    "sentence-transformers": "5.7.0",
+    "torch": "2.15.0+cpu"
+  },
+  "modules": {
+    "hybrid_retriever": {
+      "in_arm_tree": true
+    },
+    "reranker": {
+      "in_arm_tree": true
+    },
+    "config": {
+      "in_arm_tree": true
+    }
+  },
+  "torch_cuda_build": null,
+  "cuda_available": false,
+  "seconds": 19.9
+}

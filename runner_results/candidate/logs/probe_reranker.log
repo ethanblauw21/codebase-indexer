@@ -1,0 +1,4 @@
+Loading reranker (Qwen3 logit-scorer): Qwen/Qwen3-Reranker-0.6B
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/310 [00:00<?, ?it/s]Loading weights:   0%|          | 1/310 [00:00<04:19,  1.19it/s]Loading weights:  69%|██████▊   | 213/310 [00:00<00:00, 305.53it/s]Loading weights: 100%|██████████| 310/310 [00:01<00:00, 255.64it/s]
+[dep_pair_gate] reranker probe wrote D:\dep_gate\W\candidate\raw\reranker.json in 19.9s

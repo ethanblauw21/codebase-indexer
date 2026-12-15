@@ -1,0 +1,46 @@
+{
+  "repo": "p-queue",
+  "arm_graded": "B",
+  "mrr10": 0.1053,
+  "floor": 0.45,
+  "n": 24,
+  "misses": 19,
+  "missed_queries": [
+    "add a single task to the queue and await its result as a pro",
+    "enqueue many asynchronous functions at once and wait for all",
+    "return a promise that resolves once the queue has drained an",
+    "limit how many tasks are allowed to run at the same time",
+    "remove and return the next highest-priority item to run",
+    "start or resume executing queued tasks after the queue was p",
+    "clear the queue, discarding all tasks still waiting to run",
+    "remove a single queued task by its id before it starts runni",
+    "get a promise that settles when nothing is left waiting to s",
+    "detect backpressure by checking whether every concurrency sl",
+    "count how many waiting items match a particular priority lev",
+    "inspect the jobs actively executing right now along with the",
+    "onSizeLessThan",
+    "how many tasks have already started and are currently runnin",
+    "a boolean getter that reports whether the queue is currently",
+    "return a promise that rejects as soon as any queued task thr",
+    "get a promise that resolves once every currently running tas",
+    "check whether the queue is currently throttled because it ha",
+    "enqueue"
+  ],
+  "exit_code": 1,
+  "seconds": 3776.5,
+  "env": {
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "CUDA_VISIBLE_DEVICES": "-1",
+    "CODE_INDEXER_DEVICE": "cpu"
+  },
+  "command": "python tools/real_repo_tripwire.py --verbose",
+  "corpus_sha": "cfa917af261fb6db9eb1281221ba21093eb49e3d",
+  "index_counts": {
+    "files": 14,
+    "symbols": 78,
+    "chunks": 155,
+    "edges": 244
+  },
+  "stdout_tail": "[15:40:47] p-queue/B: q 18/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000\r\n    [B] miss mrr=0.000 ndcg=0.000  how many tasks have already started and are currently runnin\r\n[15:40:48] p-queue/B: q 19/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000\r\n    [B] miss mrr=0.000 ndcg=0.000  a boolean getter that reports whether the queue is currently\r\n[15:40:48] p-queue/B: q 20/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000\r\n    [B] miss mrr=0.000 ndcg=0.000  return a promise that rejects as soon as any queued task thr\r\n[15:40:49] p-queue/B: q 21/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000\r\n    [B] miss mrr=0.000 ndcg=0.000  get a promise that resolves once every currently running tas\r\n[15:40:49] p-queue/B: q 22/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000\r\n    [B] miss mrr=0.000 ndcg=0.000  check whether the queue is currently throttled because it ha\r\n[15:40:49] p-queue/B: q 23/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.250\r\n    [B] HIT  mrr=0.250 ndcg=0.431  collect the list of queued task run functions that match a s\r\n[15:40:50] p-queue/B: q 24/24  elapsed 0.2m  avg 0.4s/q  eta 0.0m  mrr=0.000\r\n    [B] miss mrr=0.000 ndcg=0.000  enqueue\r\n[15:40:50] p-queue/B: done — 24 queries in 0.2m\r\n\r\n[tripwire] p-queue arm B: mrr@10 = 0.1053 (floor 0.4500, n=24)  →  FAIL\r\n  19/24 queries returned no gold in top-10:\r\n    miss: js/promise-return\r\n    miss: js/promise-all\r\n    miss: js/event-wait\r\n    miss: js/getter-setter\r\n    miss: js/priority-heap\r\n    miss: js/lifecycle\r\n    miss: js/queue-clear\r\n    miss: js/queue-remove\r\n    miss: js/event-wait\r\n    miss: js/backpressure\r\n    miss: js/filtered-count\r\n    miss: js/introspection\r\n    miss: js/exact-identifier\r\n    miss: js/pending-count\r\n    miss: js/state-check\r\n    miss: js/error-signal\r\n    miss: js/event-wait\r\n    miss: js/rate-limit\r\n    miss: js/exact-identifier\r\n  Retrieval regressed below the committed floor. Investigate before merge; re-baseline the floor only if the drop is intentional (ADR-019 §7).\r\n"
+}

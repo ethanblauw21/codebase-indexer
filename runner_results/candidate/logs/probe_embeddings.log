@@ -1,0 +1,6 @@
+[core] embed_batch: 10 texts...
+[core] Loading embedding model: BAAI/bge-code-v1 (device=cpu, dtype=float32) ...
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:  63%|██████▎   | 214/338 [00:00<00:00, 2116.98it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 2310.97it/s]
+[core] Embedding model ready.
+[core] embed_batch done.
+[dep_pair_gate] embeddings probe wrote D:\dep_gate\W\candidate\raw\embeddings.json in 44.9s

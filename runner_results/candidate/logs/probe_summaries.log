@@ -1,0 +1,5 @@
+  [Summarizer] Loading Qwen/Qwen2.5-Coder-1.5B-Instruct (device=cpu, dtype=torch.float16) — first run only ...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   0%|          | 1/338 [00:00<02:33,  2.19it/s]Loading weights:  47%|████▋     | 159/338 [00:00<00:00, 342.78it/s]Loading weights:  66%|██████▋   | 224/338 [00:00<00:00, 248.19it/s]Loading weights:  79%|███████▉  | 268/338 [00:01<00:00, 215.95it/s]Loading weights:  89%|████████▉ | 301/338 [00:01<00:00, 190.65it/s]Loading weights:  97%|█████████▋| 327/338 [00:01<00:00, 138.57it/s]Loading weights: 100%|██████████| 338/338 [00:01<00:00, 177.44it/s]
+  [Summarizer] Ready.
+[dep_pair_gate] summaries probe wrote D:\dep_gate\W\candidate\raw\summaries.json in 120.2s

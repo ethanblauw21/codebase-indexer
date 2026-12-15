@@ -1,0 +1,30 @@
+{
+  "repo": "p-queue",
+  "arm_graded": "B",
+  "mrr10": 0.7181,
+  "floor": 0.45,
+  "n": 24,
+  "misses": 3,
+  "missed_queries": [
+    "add a single task to the queue and await its result as a pro",
+    "limit how many tasks are allowed to run at the same time",
+    "how many tasks have already started and are currently runnin"
+  ],
+  "exit_code": 0,
+  "seconds": 3686.9,
+  "env": {
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "CUDA_VISIBLE_DEVICES": "-1",
+    "CODE_INDEXER_DEVICE": "cpu"
+  },
+  "command": "python tools/real_repo_tripwire.py --verbose",
+  "corpus_sha": "cfa917af261fb6db9eb1281221ba21093eb49e3d",
+  "index_counts": {
+    "files": 14,
+    "symbols": 78,
+    "chunks": 155,
+    "edges": 244
+  },
+  "stdout_tail": "ressure by checking whether every concurrency sl\r\n[14:23:01] p-queue/B: q 14/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=1.000\r\n    [B] HIT  mrr=1.000 ndcg=1.000  count how many waiting items match a particular priority lev\r\n[14:23:01] p-queue/B: q 15/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.333\r\n    [B] HIT  mrr=0.333 ndcg=0.500  inspect the jobs actively executing right now along with the\r\n[14:23:02] p-queue/B: q 16/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=1.000\r\n    [B] HIT  mrr=1.000 ndcg=1.000  onSizeLessThan\r\n[14:23:02] p-queue/B: q 17/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.500\r\n    [B] HIT  mrr=0.500 ndcg=0.631  create a new promise queue instance configured with concurre\r\n[14:23:03] p-queue/B: q 18/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000\r\n    [B] miss mrr=0.000 ndcg=0.000  how many tasks have already started and are currently runnin\r\n[14:23:03] p-queue/B: q 19/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=1.000\r\n    [B] HIT  mrr=1.000 ndcg=1.000  a boolean getter that reports whether the queue is currently\r\n[14:23:04] p-queue/B: q 20/24  elapsed 0.2m  avg 0.5s/q  eta 0.0m  mrr=1.000\r\n    [B] HIT  mrr=1.000 ndcg=1.000  return a promise that rejects as soon as any queued task thr\r\n[14:23:04] p-queue/B: q 21/24  elapsed 0.2m  avg 0.5s/q  eta 0.0m  mrr=0.500\r\n    [B] HIT  mrr=0.500 ndcg=0.631  get a promise that resolves once every currently running tas\r\n[14:23:05] p-queue/B: q 22/24  elapsed 0.2m  avg 0.5s/q  eta 0.0m  mrr=0.500\r\n    [B] HIT  mrr=0.500 ndcg=0.631  check whether the queue is currently throttled because it ha\r\n[14:23:05] p-queue/B: q 23/24  elapsed 0.2m  avg 0.5s/q  eta 0.0m  mrr=1.000\r\n    [B] HIT  mrr=1.000 ndcg=1.000  collect the list of queued task run functions that match a s\r\n[14:23:05] p-queue/B: q 24/24  elapsed 0.2m  avg 0.5s/q  eta 0.0m  mrr=1.000\r\n    [B] HIT  mrr=1.000 ndcg=1.000  enqueue\r\n[14:23:05] p-queue/B: done — 24 queries in 0.2m\r\n\r\n[tripwire] p-queue arm B: mrr@10 = 0.7181 (floor 0.4500, n=24)  →  PASS\r\n"
+}

@@ -1,0 +1,453 @@
+tripwire: preparing p-queue (clone + index)…
+━━ Incremental Indexer: p-queue ━━
+  Chunk summarizer enabled: Qwen/Qwen2.5-Coder-1.5B-Instruct (worker process starts on first file processed)
+Scanning files...
+[scan] config=built-in defaults (no indexer.toml found) root=D:\dep_gate\W\candidate\tree\benchmarks\real_repo\corpus\p-queue ignore_dirs=30 ignore_root_dirs=['functions'] extensions=14 ignore_files=20 files=14
+  Δ  14 new  |  0 modified  |  0 deleted
+Indexing 14 file(s)...
+[14:38:05] ━━ Pass 1 of 2: summarization (embedding model not loaded) ━━
+  [summarize] 155 chunks in 14 files, 147 distinct texts to summarize
+summarizer worker could not lower its priority: SetPriorityClass failed (error 6)
+  [Summarizer] Loading Qwen/Qwen2.5-Coder-1.5B-Instruct (device=cpu, dtype=torch.float16) — first run only ...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   0%|          | 1/338 [00:00<02:39,  2.11it/s]Loading weights:  58%|█████▊    | 195/338 [00:00<00:00, 436.75it/s]Loading weights:  87%|████████▋ | 295/338 [00:00<00:00, 420.46it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 360.45it/s]
+  [Summarizer] Ready.
+  [Summarizer] Worker failed on a group of 96 (TimeoutError: ) — restarting it and retrying once.
+IsolatedChunkSummarizer worker failed, retrying: 
+summarizer worker could not lower its priority: SetPriorityClass failed (error 6)
+  [Summarizer] Loading Qwen/Qwen2.5-Coder-1.5B-Instruct (device=cpu, dtype=torch.float16) — first run only ...
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:   0%|          | 1/338 [00:00<00:34,  9.73it/s]Loading weights:  43%|████▎     | 147/338 [00:00<00:00, 839.96it/s]Loading weights:  69%|██████▊   | 232/338 [00:00<00:00, 820.54it/s]Loading weights:  93%|█████████▎| 315/338 [00:00<00:00, 820.53it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 781.85it/s]
+  [Summarizer] Ready.
+  [Summarizer] Worker failed again (TimeoutError: ) — summarization disabled for remaining files.
+IsolatedChunkSummarizer worker failed twice: 
+  [summarize 147/147 · 15:32:08 · 3/min last slice · ETA ~15:32]
+  Pass 1 done: 155 chunks seen, 0 newly summarized
+  Pass 1 summarizer: 0 summarized, 147 empty (oom 0, error 147, blank 0) | largest batch 0, 0 OOM backoffs, 0 pauses (0 timed out), peak 0 MiB
+  WARNING: 147 of 147 texts got no summary.
+  WARNING: pass 1 produced no summaries at all, so the summarizer never ran; see the [Summarizer] lines above for why.
+[15:32:08] ━━ Pass 2 of 2: embedding (summarizer unloaded) ━━
+[loop] → bench.ts
+[loop]   reading file...
+[loop]   2405 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:bench.ts] chunking...
+  [ingest:bench.ts] chunks: tier1_surgical=4 | tier2_component=1 | tier3_architectural=1
+  [ingest:bench.ts] parsing AST...
+  [ingest:bench.ts] AST done: 4 symbols, 10 edges
+  [ingest:bench.ts] tier1_surgical: summarizing 4 chunks...
+  [ingest:bench.ts] tier1_surgical: 4 cache misses → LLM
+  [ingest:bench.ts] tier1_surgical: summarization done
+  [ingest:bench.ts] tier2_component: summarizing 1 chunks...
+  [ingest:bench.ts] tier2_component: 1 cache misses → LLM
+  [ingest:bench.ts] tier2_component: summarization done
+  [ingest:bench.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:bench.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:bench.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → source/index.ts
+[loop]   reading file...
+[loop]   27471 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:source/index.ts] chunking...
+  [ingest:source/index.ts] chunks: tier1_surgical=51 | tier2_component=6 | tier3_architectural=2
+  [ingest:source/index.ts] parsing AST...
+  [ingest:source/index.ts] AST done: 46 symbols, 150 edges
+  [ingest:source/index.ts] tier1_surgical: summarizing 51 chunks...
+  [ingest:source/index.ts] tier1_surgical: 51 cache misses → LLM
+  [ingest:source/index.ts] tier1_surgical: summarization done
+  [ingest:source/index.ts] tier2_component: summarizing 6 chunks...
+  [ingest:source/index.ts] tier2_component: 6 cache misses → LLM
+  [ingest:source/index.ts] tier2_component: summarization done
+  [ingest:source/index.ts] tier3_architectural: summarizing 2 chunks...
+  [ingest:source/index.ts] tier3_architectural: 2 cache misses → LLM
+  [ingest:source/index.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → source/lower-bound.ts
+[loop]   reading file...
+[loop]   536 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:source/lower-bound.ts] chunking...
+  [ingest:source/lower-bound.ts] chunks: tier1_surgical=1 | tier2_component=1 | tier3_architectural=1
+  [ingest:source/lower-bound.ts] parsing AST...
+  [ingest:source/lower-bound.ts] AST done: 1 symbols, 2 edges
+  [ingest:source/lower-bound.ts] tier1_surgical: summarizing 1 chunks...
+  [ingest:source/lower-bound.ts] tier1_surgical: 1 cache misses → LLM
+  [ingest:source/lower-bound.ts] tier1_surgical: summarization done
+  [ingest:source/lower-bound.ts] tier2_component: summarizing 1 chunks...
+  [ingest:source/lower-bound.ts] tier2_component: 1 cache misses → LLM
+  [ingest:source/lower-bound.ts] tier2_component: summarization done
+  [ingest:source/lower-bound.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:source/lower-bound.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:source/lower-bound.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → source/options.ts
+[loop]   reading file...
+[loop]   4320 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:source/options.ts] chunking...
+  [ingest:source/options.ts] chunks: tier1_surgical=5 | tier2_component=1 | tier3_architectural=1
+  [ingest:source/options.ts] parsing AST...
+  [ingest:source/options.ts] AST done: 4 symbols, 1 edges
+  [ingest:source/options.ts] tier1_surgical: summarizing 5 chunks...
+  [ingest:source/options.ts] tier1_surgical: 5 cache misses → LLM
+  [ingest:source/options.ts] tier1_surgical: summarization done
+  [ingest:source/options.ts] tier2_component: summarizing 1 chunks...
+  [ingest:source/options.ts] tier2_component: 1 cache misses → LLM
+  [ingest:source/options.ts] tier2_component: summarization done
+  [ingest:source/options.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:source/options.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:source/options.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → source/priority-queue.ts
+[loop]   reading file...
+[loop]   3742 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:source/priority-queue.ts] chunking...
+  [ingest:source/priority-queue.ts] chunks: tier1_surgical=9 | tier2_component=1 | tier3_architectural=1
+  [ingest:source/priority-queue.ts] parsing AST...
+  [ingest:source/priority-queue.ts] AST done: 9 symbols, 23 edges
+  [ingest:source/priority-queue.ts] tier1_surgical: summarizing 9 chunks...
+  [ingest:source/priority-queue.ts] tier1_surgical: 9 cache misses → LLM
+  [ingest:source/priority-queue.ts] tier1_surgical: summarization done
+  [ingest:source/priority-queue.ts] tier2_component: summarizing 1 chunks...
+  [ingest:source/priority-queue.ts] tier2_component: 1 cache misses → LLM
+  [ingest:source/priority-queue.ts] tier2_component: summarization done
+  [ingest:source/priority-queue.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:source/priority-queue.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:source/priority-queue.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → source/queue.ts
+[loop]   reading file...
+[loop]   411 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:source/queue.ts] chunking...
+  [ingest:source/queue.ts] chunks: tier1_surgical=2 | tier2_component=1 | tier3_architectural=1
+  [ingest:source/queue.ts] parsing AST...
+  [ingest:source/queue.ts] AST done: 2 symbols, 0 edges
+  [ingest:source/queue.ts] tier1_surgical: summarizing 2 chunks...
+  [ingest:source/queue.ts] tier1_surgical: 2 cache misses → LLM
+  [ingest:source/queue.ts] tier1_surgical: summarization done
+  [ingest:source/queue.ts] tier2_component: summarizing 1 chunks...
+  [ingest:source/queue.ts] tier2_component: 1 cache misses → LLM
+  [ingest:source/queue.ts] tier2_component: summarization done
+  [ingest:source/queue.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:source/queue.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:source/queue.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test-d/index.test-d.ts
+[loop]   reading file...
+[loop]   160 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test-d/index.test-d.ts] chunking...
+  [ingest:test-d/index.test-d.ts] chunks: tier1_surgical=1 | tier2_component=1 | tier3_architectural=1
+  [ingest:test-d/index.test-d.ts] parsing AST...
+  [ingest:test-d/index.test-d.ts] AST done: 0 symbols, 2 edges
+  [ingest:test-d/index.test-d.ts] tier1_surgical: summarizing 1 chunks...
+  [ingest:test-d/index.test-d.ts] tier1_surgical: 1 cache misses → LLM
+  [ingest:test-d/index.test-d.ts] tier1_surgical: summarization done
+  [ingest:test-d/index.test-d.ts] tier2_component: summarizing 1 chunks...
+  [ingest:test-d/index.test-d.ts] tier2_component: 1 cache misses → LLM
+  [ingest:test-d/index.test-d.ts] tier2_component: summarization done
+  [ingest:test-d/index.test-d.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:test-d/index.test-d.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:test-d/index.test-d.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test/advanced.ts
+[loop]   reading file...
+[loop]   51430 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test/advanced.ts] chunking...
+  [ingest:test/advanced.ts] chunks: tier1_surgical=1 | tier2_component=10 | tier3_architectural=4
+  [ingest:test/advanced.ts] parsing AST...
+  [ingest:test/advanced.ts] AST done: 1 symbols, 8 edges
+  [ingest:test/advanced.ts] tier1_surgical: summarizing 1 chunks...
+  [ingest:test/advanced.ts] tier1_surgical: 1 cache misses → LLM
+  [ingest:test/advanced.ts] tier1_surgical: summarization done
+  [ingest:test/advanced.ts] tier2_component: summarizing 10 chunks...
+  [ingest:test/advanced.ts] tier2_component: 10 cache misses → LLM
+  [ingest:test/advanced.ts] tier2_component: summarization done
+  [ingest:test/advanced.ts] tier3_architectural: summarizing 4 chunks...
+  [ingest:test/advanced.ts] tier3_architectural: 4 cache misses → LLM
+  [ingest:test/advanced.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test/basic.ts
+[loop]   reading file...
+[loop]   31365 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test/basic.ts] chunking...
+  [ingest:test/basic.ts] chunks: tier1_surgical=5 | tier2_component=7 | tier3_architectural=3
+  [ingest:test/basic.ts] parsing AST...
+  [ingest:test/basic.ts] AST done: 5 symbols, 14 edges
+  [ingest:test/basic.ts] tier1_surgical: summarizing 5 chunks...
+  [ingest:test/basic.ts] tier1_surgical: 5 cache misses → LLM
+  [ingest:test/basic.ts] tier1_surgical: summarization done
+  [ingest:test/basic.ts] tier2_component: summarizing 7 chunks...
+  [ingest:test/basic.ts] tier2_component: 7 cache misses → LLM
+  [ingest:test/basic.ts] tier2_component: summarization done
+  [ingest:test/basic.ts] tier3_architectural: summarizing 3 chunks...
+  [ingest:test/basic.ts] tier3_architectural: 3 cache misses → LLM
+  [ingest:test/basic.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test/debug.ts
+[loop]   reading file...
+[loop]   9173 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test/debug.ts] chunking...
+  [ingest:test/debug.ts] chunks: tier1_surgical=6 | tier2_component=2 | tier3_architectural=1
+  [ingest:test/debug.ts] parsing AST...
+  [ingest:test/debug.ts] AST done: 0 symbols, 4 edges
+  [ingest:test/debug.ts] tier1_surgical: summarizing 6 chunks...
+  [ingest:test/debug.ts] tier1_surgical: 6 cache misses → LLM
+  [ingest:test/debug.ts] tier1_surgical: summarization done
+  [ingest:test/debug.ts] tier2_component: summarizing 2 chunks...
+  [ingest:test/debug.ts] tier2_component: 2 cache misses → LLM
+  [ingest:test/debug.ts] tier2_component: summarization done
+  [ingest:test/debug.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:test/debug.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:test/debug.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test/priority-queue.ts
+[loop]   reading file...
+[loop]   5058 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test/priority-queue.ts] chunking...
+  [ingest:test/priority-queue.ts] chunks: tier1_surgical=1 | tier2_component=1 | tier3_architectural=1
+  [ingest:test/priority-queue.ts] parsing AST...
+  [ingest:test/priority-queue.ts] AST done: 1 symbols, 3 edges
+  [ingest:test/priority-queue.ts] tier1_surgical: summarizing 1 chunks...
+  [ingest:test/priority-queue.ts] tier1_surgical: 1 cache misses → LLM
+  [ingest:test/priority-queue.ts] tier1_surgical: summarization done
+  [ingest:test/priority-queue.ts] tier2_component: summarizing 1 chunks...
+  [ingest:test/priority-queue.ts] tier2_component: 1 cache misses → LLM
+  [ingest:test/priority-queue.ts] tier2_component: summarization done
+  [ingest:test/priority-queue.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:test/priority-queue.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:test/priority-queue.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test/rate-limit.ts
+[loop]   reading file...
+[loop]   6713 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test/rate-limit.ts] chunking...
+  [ingest:test/rate-limit.ts] chunks: tier1_surgical=2 | tier2_component=2 | tier3_architectural=1
+  [ingest:test/rate-limit.ts] parsing AST...
+  [ingest:test/rate-limit.ts] AST done: 2 symbols, 10 edges
+  [ingest:test/rate-limit.ts] tier1_surgical: summarizing 2 chunks...
+  [ingest:test/rate-limit.ts] tier1_surgical: 2 cache misses → LLM
+  [ingest:test/rate-limit.ts] tier1_surgical: summarization done
+  [ingest:test/rate-limit.ts] tier2_component: summarizing 2 chunks...
+  [ingest:test/rate-limit.ts] tier2_component: 2 cache misses → LLM
+  [ingest:test/rate-limit.ts] tier2_component: summarization done
+  [ingest:test/rate-limit.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:test/rate-limit.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:test/rate-limit.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test/strict.ts
+[loop]   reading file...
+[loop]   21957 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test/strict.ts] chunking...
+  [ingest:test/strict.ts] chunks: tier1_surgical=3 | tier2_component=5 | tier3_architectural=2
+  [ingest:test/strict.ts] parsing AST...
+  [ingest:test/strict.ts] AST done: 3 symbols, 14 edges
+  [ingest:test/strict.ts] tier1_surgical: summarizing 3 chunks...
+  [ingest:test/strict.ts] tier1_surgical: 3 cache misses → LLM
+  [ingest:test/strict.ts] tier1_surgical: summarization done
+  [ingest:test/strict.ts] tier2_component: summarizing 5 chunks...
+  [ingest:test/strict.ts] tier2_component: 5 cache misses → LLM
+  [ingest:test/strict.ts] tier2_component: summarization done
+  [ingest:test/strict.ts] tier3_architectural: summarizing 2 chunks...
+  [ingest:test/strict.ts] tier3_architectural: 2 cache misses → LLM
+  [ingest:test/strict.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+[loop] → test/validation.ts
+[loop]   reading file...
+[loop]   4467 chars read
+[loop]   preparing (chunk/parse/summarize)...
+  [ingest:test/validation.ts] chunking...
+  [ingest:test/validation.ts] chunks: tier1_surgical=3 | tier2_component=1 | tier3_architectural=1
+  [ingest:test/validation.ts] parsing AST...
+  [ingest:test/validation.ts] AST done: 0 symbols, 4 edges
+  [ingest:test/validation.ts] tier1_surgical: summarizing 3 chunks...
+  [ingest:test/validation.ts] tier1_surgical: 3 cache misses → LLM
+  [ingest:test/validation.ts] tier1_surgical: summarization done
+  [ingest:test/validation.ts] tier2_component: summarizing 1 chunks...
+  [ingest:test/validation.ts] tier2_component: 1 cache misses → LLM
+  [ingest:test/validation.ts] tier2_component: summarization done
+  [ingest:test/validation.ts] tier3_architectural: summarizing 1 chunks...
+  [ingest:test/validation.ts] tier3_architectural: 1 cache misses → LLM
+  [ingest:test/validation.ts] tier3_architectural: summarization done
+[loop]   queued for batched embedding
+  [embed] batch: 155 text(s) across 14 file(s)
+[core] embed_batch: 155 texts...
+[core] Loading embedding model: BAAI/bge-code-v1 (device=cpu, dtype=float32) ...
+Loading weights:   0%|          | 0/338 [00:00<?, ?it/s]Loading weights:  65%|██████▌   | 220/338 [00:00<00:00, 2185.62it/s]Loading weights: 100%|██████████| 338/338 [00:00<00:00, 2533.72it/s]
+[core] Embedding model ready.
+[core] embed_batch done.
+  [ingest:bench.ts] tier1_surgical: FAISS add done
+  [ingest:bench.ts] tier2_component: FAISS add done
+  [ingest:bench.ts] tier3_architectural: FAISS add done
+  [ingest:bench.ts] writing SQLite...
+  [ingest:bench.ts] SQLite done
+  ✓  bench.ts  (T1:4 | T2:1 | T3:1)
+  [ingest:source/index.ts] tier1_surgical: FAISS add done
+  [ingest:source/index.ts] tier2_component: FAISS add done
+  [ingest:source/index.ts] tier3_architectural: FAISS add done
+  [ingest:source/index.ts] writing SQLite...
+  [ingest:source/index.ts] SQLite done
+  ✓  source/index.ts  (T1:51 | T2:6 | T3:2)
+  [ingest:source/lower-bound.ts] tier1_surgical: FAISS add done
+  [ingest:source/lower-bound.ts] tier2_component: FAISS add done
+  [ingest:source/lower-bound.ts] tier3_architectural: FAISS add done
+  [ingest:source/lower-bound.ts] writing SQLite...
+  [ingest:source/lower-bound.ts] SQLite done
+  ✓  source/lower-bound.ts  (T1:1 | T2:1 | T3:1)
+  [ingest:source/options.ts] tier1_surgical: FAISS add done
+  [ingest:source/options.ts] tier2_component: FAISS add done
+  [ingest:source/options.ts] tier3_architectural: FAISS add done
+  [ingest:source/options.ts] writing SQLite...
+  [ingest:source/options.ts] SQLite done
+  ✓  source/options.ts  (T1:5 | T2:1 | T3:1)
+  [ingest:source/priority-queue.ts] tier1_surgical: FAISS add done
+  [ingest:source/priority-queue.ts] tier2_component: FAISS add done
+  [ingest:source/priority-queue.ts] tier3_architectural: FAISS add done
+  [ingest:source/priority-queue.ts] writing SQLite...
+  [ingest:source/priority-queue.ts] SQLite done
+  ✓  source/priority-queue.ts  (T1:9 | T2:1 | T3:1)
+  [ingest:source/queue.ts] tier1_surgical: FAISS add done
+  [ingest:source/queue.ts] tier2_component: FAISS add done
+  [ingest:source/queue.ts] tier3_architectural: FAISS add done
+  [ingest:source/queue.ts] writing SQLite...
+  [ingest:source/queue.ts] SQLite done
+  ✓  source/queue.ts  (T1:2 | T2:1 | T3:1)
+  [ingest:test-d/index.test-d.ts] tier1_surgical: FAISS add done
+  [ingest:test-d/index.test-d.ts] tier2_component: FAISS add done
+  [ingest:test-d/index.test-d.ts] tier3_architectural: FAISS add done
+  [ingest:test-d/index.test-d.ts] writing SQLite...
+  [ingest:test-d/index.test-d.ts] SQLite done
+  ✓  test-d/index.test-d.ts  (T1:1 | T2:1 | T3:1)
+  [ingest:test/advanced.ts] tier1_surgical: FAISS add done
+  [ingest:test/advanced.ts] tier2_component: FAISS add done
+  [ingest:test/advanced.ts] tier3_architectural: FAISS add done
+  [ingest:test/advanced.ts] writing SQLite...
+  [ingest:test/advanced.ts] SQLite done
+  ✓  test/advanced.ts  (T1:1 | T2:10 | T3:4)
+  [ingest:test/basic.ts] tier1_surgical: FAISS add done
+  [ingest:test/basic.ts] tier2_component: FAISS add done
+  [ingest:test/basic.ts] tier3_architectural: FAISS add done
+  [ingest:test/basic.ts] writing SQLite...
+  [ingest:test/basic.ts] SQLite done
+  ✓  test/basic.ts  (T1:5 | T2:7 | T3:3)
+  [ingest:test/debug.ts] tier1_surgical: FAISS add done
+  [ingest:test/debug.ts] tier2_component: FAISS add done
+  [ingest:test/debug.ts] tier3_architectural: FAISS add done
+  [ingest:test/debug.ts] writing SQLite...
+  [ingest:test/debug.ts] SQLite done
+  ✓  test/debug.ts  (T1:6 | T2:2 | T3:1)
+  [ingest:test/priority-queue.ts] tier1_surgical: FAISS add done
+  [ingest:test/priority-queue.ts] tier2_component: FAISS add done
+  [ingest:test/priority-queue.ts] tier3_architectural: FAISS add done
+  [ingest:test/priority-queue.ts] writing SQLite...
+  [ingest:test/priority-queue.ts] SQLite done
+  ✓  test/priority-queue.ts  (T1:1 | T2:1 | T3:1)
+  [ingest:test/rate-limit.ts] tier1_surgical: FAISS add done
+  [ingest:test/rate-limit.ts] tier2_component: FAISS add done
+  [ingest:test/rate-limit.ts] tier3_architectural: FAISS add done
+  [ingest:test/rate-limit.ts] writing SQLite...
+  [ingest:test/rate-limit.ts] SQLite done
+  ✓  test/rate-limit.ts  (T1:2 | T2:2 | T3:1)
+  [ingest:test/strict.ts] tier1_surgical: FAISS add done
+  [ingest:test/strict.ts] tier2_component: FAISS add done
+  [ingest:test/strict.ts] tier3_architectural: FAISS add done
+  [ingest:test/strict.ts] writing SQLite...
+  [ingest:test/strict.ts] SQLite done
+  ✓  test/strict.ts  (T1:3 | T2:5 | T3:2)
+  [ingest:test/validation.ts] tier1_surgical: FAISS add done
+  [ingest:test/validation.ts] tier2_component: FAISS add done
+  [ingest:test/validation.ts] tier3_architectural: FAISS add done
+  [ingest:test/validation.ts] writing SQLite...
+  [ingest:test/validation.ts] SQLite done
+  ✓  test/validation.ts  (T1:3 | T2:1 | T3:1)
+[15:40:40] Pass 2 timing: 155 text(s) in 1 embed call(s): embed 506.1s, waited 506.1s, prepare 6.0s, write 0.1s, wall 512.2s (overlap on)
+  155 chunks were embedded without a summary because pass 1 could not summarize them (see 'Pass 1 summarizer' above).
+  Python imports: 0 resolved | 0 unresolved (0 external)
+  Call resolution: 63 resolved | 0 typed | 0 import-bound | 0 ambiguous | 73 external | 7 into dependencies
+[15:40:40] Saving indexes...
+[15:40:40] Done with warnings.  files=14  symbols=78  chunks=155  edges=244
+  147 chunk text(s) have no summary — 'Pass 1 summarizer' above counts why (oom, error, blank). Searchable, but without their summaries until the file changes again or reindex(changed_files_only=False) runs.
+  call resolution: 63 resolved | 0 ambiguous | 73 external
+tripwire: p-queue prepared (cloned).
+[15:40:40] p-queue/B: start — 24 queries (device=cpu)
+[15:40:41] p-queue/B: q 1/24  elapsed 0.0m  avg 0.4s/q  eta 0.2m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  add a single task to the queue and await its result as a pro
+[15:40:41] p-queue/B: q 2/24  elapsed 0.0m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  enqueue many asynchronous functions at once and wait for all
+[15:40:42] p-queue/B: q 3/24  elapsed 0.0m  avg 0.4s/q  eta 0.1m  mrr=0.111
+    [B] HIT  mrr=0.111 ndcg=0.301  temporarily stop the queue from starting new tasks
+[15:40:42] p-queue/B: q 4/24  elapsed 0.0m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  return a promise that resolves once the queue has drained an
+[15:40:42] p-queue/B: q 5/24  elapsed 0.0m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  limit how many tasks are allowed to run at the same time
+[15:40:43] p-queue/B: q 6/24  elapsed 0.0m  avg 0.4s/q  eta 0.1m  mrr=1.000
+    [B] HIT  mrr=1.000 ndcg=1.000  binary search for the leftmost insertion index in a sorted a
+[15:40:43] p-queue/B: q 7/24  elapsed 0.0m  avg 0.4s/q  eta 0.1m  mrr=0.167
+    [B] HIT  mrr=0.167 ndcg=0.218  setPriority
+[15:40:43] p-queue/B: q 8/24  elapsed 0.0m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  remove and return the next highest-priority item to run
+[15:40:44] p-queue/B: q 9/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  start or resume executing queued tasks after the queue was p
+[15:40:44] p-queue/B: q 10/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  clear the queue, discarding all tasks still waiting to run
+[15:40:44] p-queue/B: q 11/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  remove a single queued task by its id before it starts runni
+[15:40:45] p-queue/B: q 12/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  get a promise that settles when nothing is left waiting to s
+[15:40:45] p-queue/B: q 13/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  detect backpressure by checking whether every concurrency sl
+[15:40:46] p-queue/B: q 14/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  count how many waiting items match a particular priority lev
+[15:40:46] p-queue/B: q 15/24  elapsed 0.1m  avg 0.4s/q  eta 0.1m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  inspect the jobs actively executing right now along with the
+[15:40:46] p-queue/B: q 16/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  onSizeLessThan
+[15:40:47] p-queue/B: q 17/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=1.000
+    [B] HIT  mrr=1.000 ndcg=1.000  create a new promise queue instance configured with concurre
+[15:40:47] p-queue/B: q 18/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  how many tasks have already started and are currently runnin
+[15:40:48] p-queue/B: q 19/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  a boolean getter that reports whether the queue is currently
+[15:40:48] p-queue/B: q 20/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  return a promise that rejects as soon as any queued task thr
+[15:40:49] p-queue/B: q 21/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  get a promise that resolves once every currently running tas
+[15:40:49] p-queue/B: q 22/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  check whether the queue is currently throttled because it ha
+[15:40:49] p-queue/B: q 23/24  elapsed 0.1m  avg 0.4s/q  eta 0.0m  mrr=0.250
+    [B] HIT  mrr=0.250 ndcg=0.431  collect the list of queued task run functions that match a s
+[15:40:50] p-queue/B: q 24/24  elapsed 0.2m  avg 0.4s/q  eta 0.0m  mrr=0.000
+    [B] miss mrr=0.000 ndcg=0.000  enqueue
+[15:40:50] p-queue/B: done — 24 queries in 0.2m
+
+[tripwire] p-queue arm B: mrr@10 = 0.1053 (floor 0.4500, n=24)  →  FAIL
+  19/24 queries returned no gold in top-10:
+    miss: js/promise-return
+    miss: js/promise-all
+    miss: js/event-wait
+    miss: js/getter-setter
+    miss: js/priority-heap
+    miss: js/lifecycle
+    miss: js/queue-clear
+    miss: js/queue-remove
+    miss: js/event-wait
+    miss: js/backpressure
+    miss: js/filtered-count
+    miss: js/introspection
+    miss: js/exact-identifier
+    miss: js/pending-count
+    miss: js/state-check
+    miss: js/error-signal
+    miss: js/event-wait
+    miss: js/rate-limit
+    miss: js/exact-identifier
+  Retrieval regressed below the committed floor. Investigate before merge; re-baseline the floor only if the drop is intentional (ADR-019 §7).

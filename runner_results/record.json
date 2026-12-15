@@ -1,0 +1,664 @@
+{
+  "schema": "dep-pair-gate/1",
+  "generated_at": "2026-12-15T21:40:58Z",
+  "subject": {
+    "pr": 112,
+    "package": "transformers",
+    "from": "4.57.6",
+    "to": "5.10.1",
+    "base_commit": "c1dbe85c8004326fd1bb3e9b917fa3d037ba752b",
+    "baseline": "master c1dbe85 pyproject.toml, unchanged",
+    "candidate": "the same file with only the transformers pin changed"
+  },
+  "method": {
+    "probe_set_id": "dep-gate-probes-v1",
+    "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66",
+    "probe_sizes": {
+      "embedding_documents": 10,
+      "embedding_queries": 6,
+      "reranker_pairs": 8,
+      "summary_chunks": 4
+    },
+    "env": {
+      "HF_HUB_OFFLINE": "1",
+      "TRANSFORMERS_OFFLINE": "1",
+      "CUDA_VISIBLE_DEVICES": "-1",
+      "CODE_INDEXER_DEVICE": "cpu"
+    },
+    "thresholds": {
+      "embeddings": {
+        "max_abs_diff": 0.0001,
+        "min_cosine": 0.9999
+      },
+      "reranker": {
+        "max_abs_score_diff": 0.0001
+      },
+      "summaries": {
+        "identical": true
+      },
+      "tripwire": {
+        "mrr10_floor": 0.45
+      }
+    },
+    "work_dir": "%TEMP%\\dep_gate\\<arm>",
+    "torch_index": "https://download.pytorch.org/whl/cpu"
+  },
+  "pyproject_diff": [
+    {
+      "line": 20,
+      "baseline": "    \"transformers==4.57.6\",",
+      "candidate": "    \"transformers==5.10.1\","
+    }
+  ],
+  "tree_digest_equal": true,
+  "arms": {
+    "baseline": {
+      "pyproject_pin": "4.57.6",
+      "install_ok": true,
+      "install_error": null,
+      "python_version": "3.12.10",
+      "versions": {
+        "transformers": "4.57.6",
+        "sentence-transformers": "5.7.0",
+        "torch": "2.15.0+cpu"
+      },
+      "key_packages": {
+        "tokenizers": "0.22.2",
+        "huggingface-hub": "0.36.2",
+        "safetensors": "0.8.0",
+        "numpy": "2.5.5",
+        "accelerate": "1.16.0",
+        "faiss-cpu": "1.16.1"
+      },
+      "freeze": [
+        "accelerate==1.16.0",
+        "annotated-doc==0.0.7",
+        "annotated-types==0.8.0",
+        "anyio==4.16.0",
+        "attrs==26.1.0",
+        "certifi==2026.11.20",
+        "cffi==2.1.1",
+        "charset-normalizer==3.5.3",
+        "click==8.5.1",
+        "cloudpickle==3.1.3",
+        "code-indexer @ <arm tree>",
+        "colorama==0.4.6",
+        "cryptography==51.0.1",
+        "faiss-cpu==1.16.1",
+        "filelock==4.2.4",
+        "fsspec==2026.9.0",
+        "h11==0.16.0",
+        "httpcore==1.0.9",
+        "httpx==0.29.0",
+        "httpx-sse==0.4.3",
+        "huggingface_hub==0.36.2",
+        "idna==3.22",
+        "Jinja2==3.1.6",
+        "joblib==1.6.0",
+        "jsonschema==4.26.0",
+        "jsonschema-specifications==2025.9.1",
+        "linkify-it-py==2.2.1",
+        "markdown-it-py==4.3.0",
+        "MarkupSafe==3.0.3",
+        "mcp==1.30.0",
+        "mdit-py-plugins==0.7.0",
+        "mdurl==0.1.2",
+        "mpmath==1.3.0",
+        "narwhals==2.31.0",
+        "networkx==3.7",
+        "numpy==2.5.5",
+        "packaging==26.4",
+        "platformdirs==4.15.1",
+        "psutil==7.2.2",
+        "pycparser==3.12",
+        "pydantic==2.14.4",
+        "pydantic-settings==2.16.4",
+        "pydantic_core==2.50.5",
+        "Pygments==2.21.0",
+        "PyJWT==2.15.1",
+        "python-dotenv==1.2.4",
+        "python-multipart==0.0.34",
+        "pywin32==312",
+        "PyYAML==6.0.5",
+        "referencing==0.37.0",
+        "regex==2026.12.10",
+        "requests==2.34.2",
+        "rich==15.0.0",
+        "rpds-py==2026.9.1",
+        "safetensors==0.8.0",
+        "scikit-learn==1.10.0",
+        "scipy==1.18.1",
+        "sentence-transformers==5.7.0",
+        "setuptools==78.1.0",
+        "shellingham==1.5.4",
+        "sse-starlette==4.0.0",
+        "starlette==1.10.0",
+        "sympy==1.14.0",
+        "textual==8.2.8",
+        "threadpoolctl==3.8.0",
+        "tokenizers==0.22.2",
+        "torch==2.15.0+cpu",
+        "tqdm==4.70.1",
+        "transformers==4.57.6",
+        "tree-sitter==0.27.0",
+        "tree-sitter-c-sharp==0.24.0",
+        "tree-sitter-cpp==0.23.4",
+        "tree-sitter-javascript==0.25.0",
+        "tree-sitter-python==0.25.0",
+        "tree-sitter-typescript==0.23.2",
+        "typer==0.29.3",
+        "typing-inspection==0.4.5",
+        "typing_extensions==4.16.0",
+        "urllib3==2.8.1",
+        "uvicorn==0.57.0",
+        "watchdog==7.1.1"
+      ],
+      "tree": {
+        "commit": "c1dbe85c8004326fd1bb3e9b917fa3d037ba752b",
+        "files_excluding_pyproject": 452,
+        "tree_digest": "b187da82a1624a066b84d7c05b61e24fe3de0247eb16ec430cee969a117a8730",
+        "pyproject_sha256": "c2c2f7f57b71f97ac79240cb8850855d042399552257f593871d66c223bdb24a"
+      },
+      "probes": {
+        "embeddings": {
+          "ok": true,
+          "seconds": 37.2,
+          "env": {
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "CUDA_VISIBLE_DEVICES": "-1",
+            "CODE_INDEXER_DEVICE": "cpu"
+          },
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "model_id": "BAAI/bge-code-v1",
+          "cuda_available": false,
+          "versions_seen": {
+            "transformers": "4.57.6",
+            "sentence-transformers": "5.7.0",
+            "torch": "2.15.0+cpu"
+          },
+          "modules_in_arm_tree": {
+            "core": true
+          },
+          "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66"
+        },
+        "reranker": {
+          "ok": true,
+          "seconds": 16.5,
+          "env": {
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "CUDA_VISIBLE_DEVICES": "-1",
+            "CODE_INDEXER_DEVICE": "cpu"
+          },
+          "device": "cpu",
+          "dtype": null,
+          "model_id": "Qwen/Qwen3-Reranker-0.6B",
+          "cuda_available": false,
+          "versions_seen": {
+            "transformers": "4.57.6",
+            "sentence-transformers": "5.7.0",
+            "torch": "2.15.0+cpu"
+          },
+          "modules_in_arm_tree": {
+            "hybrid_retriever": true,
+            "reranker": true,
+            "config": true
+          },
+          "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66"
+        },
+        "summaries": {
+          "ok": true,
+          "seconds": 117.1,
+          "env": {
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "CUDA_VISIBLE_DEVICES": "-1",
+            "CODE_INDEXER_DEVICE": "cpu"
+          },
+          "device": "cpu",
+          "dtype": "float16",
+          "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+          "cuda_available": false,
+          "versions_seen": {
+            "transformers": "4.57.6",
+            "sentence-transformers": "5.7.0",
+            "torch": "2.15.0+cpu"
+          },
+          "modules_in_arm_tree": {
+            "summarizer": true,
+            "config": true
+          },
+          "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66"
+        }
+      },
+      "tripwire_run": {
+        "exit_code": 0,
+        "seconds": 3686.9,
+        "env": {
+          "HF_HUB_OFFLINE": "1",
+          "TRANSFORMERS_OFFLINE": "1",
+          "CUDA_VISIBLE_DEVICES": "-1",
+          "CODE_INDEXER_DEVICE": "cpu"
+        },
+        "command": "python tools/real_repo_tripwire.py --verbose",
+        "corpus_sha": "cfa917af261fb6db9eb1281221ba21093eb49e3d",
+        "index_counts": {
+          "files": 14,
+          "symbols": 78,
+          "chunks": 155,
+          "edges": 244
+        }
+      }
+    },
+    "candidate": {
+      "pyproject_pin": "5.10.1",
+      "install_ok": true,
+      "install_error": null,
+      "python_version": "3.12.10",
+      "versions": {
+        "transformers": "5.10.1",
+        "sentence-transformers": "5.7.0",
+        "torch": "2.15.0+cpu"
+      },
+      "key_packages": {
+        "tokenizers": "0.22.2",
+        "huggingface-hub": "1.33.0",
+        "safetensors": "0.8.0",
+        "numpy": "2.5.5",
+        "accelerate": "1.16.0",
+        "faiss-cpu": "1.16.1"
+      },
+      "freeze": [
+        "accelerate==1.16.0",
+        "annotated-doc==0.0.7",
+        "annotated-types==0.8.0",
+        "anyio==4.16.0",
+        "attrs==26.1.0",
+        "certifi==2026.11.20",
+        "cffi==2.1.1",
+        "click==8.5.1",
+        "cloudpickle==3.1.3",
+        "code-indexer @ <arm tree>",
+        "colorama==0.4.6",
+        "cryptography==51.0.1",
+        "faiss-cpu==1.16.1",
+        "filelock==4.2.4",
+        "fsspec==2026.9.0",
+        "h11==0.16.0",
+        "hf-xet==1.8.2",
+        "httpcore==1.0.9",
+        "httpx==0.29.0",
+        "httpx-sse==0.4.3",
+        "huggingface_hub==1.33.0",
+        "idna==3.22",
+        "Jinja2==3.1.6",
+        "joblib==1.6.0",
+        "jsonschema==4.26.0",
+        "jsonschema-specifications==2025.9.1",
+        "linkify-it-py==2.2.1",
+        "markdown-it-py==4.3.0",
+        "MarkupSafe==3.0.3",
+        "mcp==1.30.0",
+        "mdit-py-plugins==0.7.0",
+        "mdurl==0.1.2",
+        "mpmath==1.3.0",
+        "narwhals==2.31.0",
+        "networkx==3.7",
+        "numpy==2.5.5",
+        "packaging==26.4",
+        "platformdirs==4.15.1",
+        "psutil==7.2.2",
+        "pycparser==3.12",
+        "pydantic==2.14.4",
+        "pydantic-settings==2.16.4",
+        "pydantic_core==2.50.5",
+        "Pygments==2.21.0",
+        "PyJWT==2.15.1",
+        "python-dotenv==1.2.4",
+        "python-multipart==0.0.34",
+        "pywin32==312",
+        "PyYAML==6.0.5",
+        "referencing==0.37.0",
+        "regex==2026.12.10",
+        "rich==15.0.0",
+        "rpds-py==2026.9.1",
+        "safetensors==0.8.0",
+        "scikit-learn==1.10.0",
+        "scipy==1.18.1",
+        "sentence-transformers==5.7.0",
+        "setuptools==78.1.0",
+        "shellingham==1.5.4",
+        "sse-starlette==4.0.0",
+        "starlette==1.10.0",
+        "sympy==1.14.0",
+        "textual==8.2.8",
+        "threadpoolctl==3.8.0",
+        "tokenizers==0.22.2",
+        "torch==2.15.0+cpu",
+        "tqdm==4.70.1",
+        "transformers==5.10.1",
+        "tree-sitter==0.27.0",
+        "tree-sitter-c-sharp==0.24.0",
+        "tree-sitter-cpp==0.23.4",
+        "tree-sitter-javascript==0.25.0",
+        "tree-sitter-python==0.25.0",
+        "tree-sitter-typescript==0.23.2",
+        "typer==0.29.3",
+        "typing-inspection==0.4.5",
+        "typing_extensions==4.16.0",
+        "uvicorn==0.57.0",
+        "watchdog==7.1.1"
+      ],
+      "tree": {
+        "commit": "c1dbe85c8004326fd1bb3e9b917fa3d037ba752b",
+        "files_excluding_pyproject": 452,
+        "tree_digest": "b187da82a1624a066b84d7c05b61e24fe3de0247eb16ec430cee969a117a8730",
+        "pyproject_sha256": "67063b9a6d8498047785e3b7aa990f934bf617d402c86d992e493484788a0ecf"
+      },
+      "probes": {
+        "embeddings": {
+          "ok": true,
+          "seconds": 44.9,
+          "env": {
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "CUDA_VISIBLE_DEVICES": "-1",
+            "CODE_INDEXER_DEVICE": "cpu"
+          },
+          "device": "cpu",
+          "dtype": "torch.float32",
+          "model_id": "BAAI/bge-code-v1",
+          "cuda_available": false,
+          "versions_seen": {
+            "transformers": "5.10.1",
+            "sentence-transformers": "5.7.0",
+            "torch": "2.15.0+cpu"
+          },
+          "modules_in_arm_tree": {
+            "core": true
+          },
+          "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66"
+        },
+        "reranker": {
+          "ok": true,
+          "seconds": 19.9,
+          "env": {
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "CUDA_VISIBLE_DEVICES": "-1",
+            "CODE_INDEXER_DEVICE": "cpu"
+          },
+          "device": "cpu",
+          "dtype": null,
+          "model_id": "Qwen/Qwen3-Reranker-0.6B",
+          "cuda_available": false,
+          "versions_seen": {
+            "transformers": "5.10.1",
+            "sentence-transformers": "5.7.0",
+            "torch": "2.15.0+cpu"
+          },
+          "modules_in_arm_tree": {
+            "hybrid_retriever": true,
+            "reranker": true,
+            "config": true
+          },
+          "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66"
+        },
+        "summaries": {
+          "ok": true,
+          "seconds": 120.2,
+          "env": {
+            "HF_HUB_OFFLINE": "1",
+            "TRANSFORMERS_OFFLINE": "1",
+            "CUDA_VISIBLE_DEVICES": "-1",
+            "CODE_INDEXER_DEVICE": "cpu"
+          },
+          "device": "cpu",
+          "dtype": "float16",
+          "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+          "cuda_available": false,
+          "versions_seen": {
+            "transformers": "5.10.1",
+            "sentence-transformers": "5.7.0",
+            "torch": "2.15.0+cpu"
+          },
+          "modules_in_arm_tree": {
+            "summarizer": true,
+            "config": true
+          },
+          "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66"
+        }
+      },
+      "tripwire_run": {
+        "exit_code": 1,
+        "seconds": 3776.5,
+        "env": {
+          "HF_HUB_OFFLINE": "1",
+          "TRANSFORMERS_OFFLINE": "1",
+          "CUDA_VISIBLE_DEVICES": "-1",
+          "CODE_INDEXER_DEVICE": "cpu"
+        },
+        "command": "python tools/real_repo_tripwire.py --verbose",
+        "corpus_sha": "cfa917af261fb6db9eb1281221ba21093eb49e3d",
+        "index_counts": {
+          "files": 14,
+          "symbols": 78,
+          "chunks": 155,
+          "edges": 244
+        }
+      }
+    }
+  },
+  "freeze_diff": [
+    {
+      "package": "charset-normalizer",
+      "baseline": "3.5.3",
+      "candidate": null,
+      "kind": "transitive"
+    },
+    {
+      "package": "hf-xet",
+      "baseline": null,
+      "candidate": "1.8.2",
+      "kind": "transitive"
+    },
+    {
+      "package": "huggingface-hub",
+      "baseline": "0.36.2",
+      "candidate": "1.33.0",
+      "kind": "transitive"
+    },
+    {
+      "package": "requests",
+      "baseline": "2.34.2",
+      "candidate": null,
+      "kind": "transitive"
+    },
+    {
+      "package": "transformers",
+      "baseline": "4.57.6",
+      "candidate": "5.10.1",
+      "kind": "intended"
+    },
+    {
+      "package": "urllib3",
+      "baseline": "2.8.1",
+      "candidate": null,
+      "kind": "transitive"
+    }
+  ],
+  "comparisons": {
+    "embeddings": {
+      "name": "embeddings",
+      "thresholds": {
+        "max_abs_diff": 0.0001,
+        "min_cosine": 0.9999
+      },
+      "error": null,
+      "max_abs_diff": 0.34448426961898804,
+      "min_cosine": 0.21183749075262362,
+      "n_rows": 16,
+      "dim": 1536,
+      "n_bit_identical": 0,
+      "equivalent": false
+    },
+    "reranker": {
+      "name": "reranker",
+      "thresholds": {
+        "max_abs_score_diff": 0.0001
+      },
+      "error": null,
+      "max_abs_score_diff": 0.0,
+      "n_pairs": 8,
+      "n_identical": 8,
+      "scores": [
+        {
+          "id": "r1-hit",
+          "baseline": 0.9993438124656677,
+          "candidate": 0.9993438124656677
+        },
+        {
+          "id": "r1-miss",
+          "baseline": 7.319512224057689e-05,
+          "candidate": 7.319512224057689e-05
+        },
+        {
+          "id": "r2-hit",
+          "baseline": 0.9990457892417908,
+          "candidate": 0.9990457892417908
+        },
+        {
+          "id": "r2-miss",
+          "baseline": 0.00010919393389485776,
+          "candidate": 0.00010919393389485776
+        },
+        {
+          "id": "r3-hit",
+          "baseline": 0.9985440969467163,
+          "candidate": 0.9985440969467163
+        },
+        {
+          "id": "r3-miss",
+          "baseline": 1.8910928702098317e-05,
+          "candidate": 1.8910928702098317e-05
+        },
+        {
+          "id": "r4-hit",
+          "baseline": 0.9991174340248108,
+          "candidate": 0.9991174340248108
+        },
+        {
+          "id": "r4-miss",
+          "baseline": 7.334671863645781e-06,
+          "candidate": 7.334671863645781e-06
+        }
+      ],
+      "equivalent": true
+    },
+    "summaries": {
+      "name": "summaries",
+      "thresholds": {
+        "identical": true
+      },
+      "error": null,
+      "identical": true,
+      "n": 4,
+      "n_differing": 0,
+      "items": [
+        {
+          "id": "s-py-merge",
+          "same": true,
+          "baseline": "Purpose: Merges two sorted lists into a single sorted list.\nInputs: `a` (list), `b` (list)\nOutputs: A new list that is the result of merging `a` and `b`.\nKey operations: Iterates through both lists simultaneously, comparing elements, appending smaller ones to the output list, and then appends any remaining elements from either list.",
+          "candidate": "Purpose: Merges two sorted lists into a single sorted list.\nInputs: `a` (list), `b` (list)\nOutputs: A new list that is the result of merging `a` and `b`.\nKey operations: Iterates through both lists simultaneously, comparing elements, appending smaller ones to the output list, and then appends any remaining elements from either list."
+        },
+        {
+          "id": "s-ts-debounce",
+          "same": true,
+          "baseline": "Purpose: Debounce a function to prevent it from being called too frequently within a specified time frame.\nInputs: `fn` (the function to be debounced), `ms` (the debounce duration in milliseconds).\nOutputs: A new function that delays the execution of `fn` until `ms` has passed since the last call.\nKey operations: The debounce function uses a timeout to delay the execution of the original function after the first call. If the function is called again before the timeout expires, the previous timeout is cleared, and a new one is set. This effectively prevents the function from being called more than once within the specified time frame.",
+          "candidate": "Purpose: Debounce a function to prevent it from being called too frequently within a specified time frame.\nInputs: `fn` (the function to be debounced), `ms` (the debounce duration in milliseconds).\nOutputs: A new function that delays the execution of `fn` until `ms` has passed since the last call.\nKey operations: The debounce function uses a timeout to delay the execution of the original function after the first call. If the function is called again before the timeout expires, the previous timeout is cleared, and a new one is set. This effectively prevents the function from being called more than once within the specified time frame."
+        },
+        {
+          "id": "s-cs-truncate",
+          "same": true,
+          "baseline": "Purpose: This extension method truncates a given string to a specified maximum length.\nInputs: `value` (string), `maxLength` (int).\nOutputs: Returns the truncated string if its length is less than or equal to `maxLength`, otherwise returns the original string.\nKey Operations: Checks if the input string is null or empty; if so, returns it as is; otherwise, uses `Substring` to truncate the string up to the specified length.",
+          "candidate": "Purpose: This extension method truncates a given string to a specified maximum length.\nInputs: `value` (string), `maxLength` (int).\nOutputs: Returns the truncated string if its length is less than or equal to `maxLength`, otherwise returns the original string.\nKey Operations: Checks if the input string is null or empty; if so, returns it as is; otherwise, uses `Substring` to truncate the string up to the specified length."
+        },
+        {
+          "id": "s-py-csv",
+          "same": true,
+          "baseline": "Purpose: Reads rows from a CSV file into a list of dictionaries.\nInputs: path (str) - The path to the CSV file.\nOutputs: List of dictionaries where each dictionary represents a row in the CSV file.\nKey operations: Opens the file, reads it using DictReader, strips whitespace from keys and values, and returns a list of dictionaries.",
+          "candidate": "Purpose: Reads rows from a CSV file into a list of dictionaries.\nInputs: path (str) - The path to the CSV file.\nOutputs: List of dictionaries where each dictionary represents a row in the CSV file.\nKey operations: Opens the file, reads it using DictReader, strips whitespace from keys and values, and returns a list of dictionaries."
+        }
+      ],
+      "equivalent": true
+    },
+    "tripwire": {
+      "name": "tripwire",
+      "thresholds": {
+        "mrr10_floor": 0.45
+      },
+      "floor": 0.45,
+      "baseline": {
+        "mrr10": 0.7181,
+        "n": 24,
+        "misses": 3,
+        "exit_code": 0,
+        "missed_queries": [
+          "add a single task to the queue and await its result as a pro",
+          "limit how many tasks are allowed to run at the same time",
+          "how many tasks have already started and are currently runnin"
+        ]
+      },
+      "candidate": {
+        "mrr10": 0.1053,
+        "n": 24,
+        "misses": 19,
+        "exit_code": 1,
+        "missed_queries": [
+          "add a single task to the queue and await its result as a pro",
+          "enqueue many asynchronous functions at once and wait for all",
+          "return a promise that resolves once the queue has drained an",
+          "limit how many tasks are allowed to run at the same time",
+          "remove and return the next highest-priority item to run",
+          "start or resume executing queued tasks after the queue was p",
+          "clear the queue, discarding all tasks still waiting to run",
+          "remove a single queued task by its id before it starts runni",
+          "get a promise that settles when nothing is left waiting to s",
+          "detect backpressure by checking whether every concurrency sl",
+          "count how many waiting items match a particular priority lev",
+          "inspect the jobs actively executing right now along with the",
+          "onSizeLessThan",
+          "how many tasks have already started and are currently runnin",
+          "a boolean getter that reports whether the queue is currently",
+          "return a promise that rejects as soon as any queued task thr",
+          "get a promise that resolves once every currently running tas",
+          "check whether the queue is currently throttled because it ha",
+          "enqueue"
+        ]
+      },
+      "error": null,
+      "equivalent": false,
+      "baseline_ok": true,
+      "inconclusive": false
+    }
+  },
+  "prior_evidence": {
+    "source": "Dependabot PR #112 CI tripwire",
+    "pr": 112,
+    "run_id": 48329407357,
+    "mrr10": 0.1053,
+    "floor": 0.45,
+    "n": 24,
+    "queries_missed": 19
+  },
+  "reproduces_ci": true,
+  "local_candidate_mrr10": 0.1053,
+  "local_candidate_misses": 19,
+  "local_candidate_n": 24,
+  "reproduces_ci_rule": "local candidate MRR@10 < floor and within 0.05 of CI's 0.1053 and misses within 3 of CI's 19",
+  "inconclusive": false,
+  "verdict": "close",
+  "verdict_reason": "not equivalent: embeddings (max_abs_diff 0.3445, min_cosine 0.2118), tripwire (candidate MRR@10 0.1053 vs floor 0.45)"
+}

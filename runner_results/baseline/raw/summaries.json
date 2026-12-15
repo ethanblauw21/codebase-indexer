@@ -1,0 +1,65 @@
+{
+  "summaries": [
+    {
+      "id": "s-py-merge",
+      "text": "Purpose: Merges two sorted lists into a single sorted list.\nInputs: `a` (list), `b` (list)\nOutputs: A new list that is the result of merging `a` and `b`.\nKey operations: Iterates through both lists simultaneously, comparing elements, appending smaller ones to the output list, and then appends any remaining elements from either list."
+    },
+    {
+      "id": "s-ts-debounce",
+      "text": "Purpose: Debounce a function to prevent it from being called too frequently within a specified time frame.\nInputs: `fn` (the function to be debounced), `ms` (the debounce duration in milliseconds).\nOutputs: A new function that delays the execution of `fn` until `ms` has passed since the last call.\nKey operations: The debounce function uses a timeout to delay the execution of the original function after the first call. If the function is called again before the timeout expires, the previous timeout is cleared, and a new one is set. This effectively prevents the function from being called more than once within the specified time frame."
+    },
+    {
+      "id": "s-cs-truncate",
+      "text": "Purpose: This extension method truncates a given string to a specified maximum length.\nInputs: `value` (string), `maxLength` (int).\nOutputs: Returns the truncated string if its length is less than or equal to `maxLength`, otherwise returns the original string.\nKey Operations: Checks if the input string is null or empty; if so, returns it as is; otherwise, uses `Substring` to truncate the string up to the specified length."
+    },
+    {
+      "id": "s-py-csv",
+      "text": "Purpose: Reads rows from a CSV file into a list of dictionaries.\nInputs: path (str) - The path to the CSV file.\nOutputs: List of dictionaries where each dictionary represents a row in the CSV file.\nKey operations: Opens the file, reads it using DictReader, strips whitespace from keys and values, and returns a list of dictionaries."
+    }
+  ],
+  "stats": {
+    "summarized": 4,
+    "empty_output": 0,
+    "empty_oom": 0,
+    "empty_error": 0,
+    "oom_backoffs": 0,
+    "pauses": 0,
+    "pause_timeouts": 0,
+    "largest_batch": 1,
+    "peak_mb": 0,
+    "end_budget": 16000,
+    "end_streak": 4,
+    "yielded": 0
+  },
+  "model_id": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+  "device": "cpu",
+  "dtype": "float16",
+  "dtype_is_shipped_default": true,
+  "max_new_tokens": 160,
+  "greedy": true,
+  "python": "3.12.10",
+  "probe_set_id": "dep-gate-probes-v1",
+  "probe_set_sha256": "7882a5c3ba578504957b717ac252bc72034284eeca6276e98130137e21d1cb66",
+  "env": {
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "CUDA_VISIBLE_DEVICES": "-1",
+    "CODE_INDEXER_DEVICE": "cpu"
+  },
+  "versions_seen": {
+    "transformers": "4.57.6",
+    "sentence-transformers": "5.7.0",
+    "torch": "2.15.0+cpu"
+  },
+  "modules": {
+    "summarizer": {
+      "in_arm_tree": true
+    },
+    "config": {
+      "in_arm_tree": true
+    }
+  },
+  "torch_cuda_build": null,
+  "cuda_available": false,
+  "seconds": 117.1
+}
