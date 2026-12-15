@@ -110,7 +110,7 @@ From the repository root, into the Python environment that will run the indexer 
 with a CUDA build of PyTorch):
 
 ```bash
-pip install -e .              # installs the dependencies and two commands: code-indexer, code-indexer-serve
+pip install -e .              # installs the dependencies and three commands: code-indexer, code-indexer-serve, code-indexer-connect
 ```
 
 `pip install -r requirements.txt` installs the same dependencies without the commands. Two pins
@@ -251,6 +251,49 @@ Add to your MCP config (`~/.claude/claude_mcp_config.json` or `.mcp.json` in you
 
 Use the interpreter the indexer is installed in (the absolute path to its `python`, if it isn't the
 first `python` on PATH): a CPU-only interpreter puts the models on the CPU.
+
+### One shared server for every repo (HTTP)
+
+A stdio server starts with each session, so four open sessions are four Python processes
+(about 2.7 GB on 2026-12-14). The shared server is one process per user, bound to `127.0.0.1`, that
+serves every registered repo at its own URL, `/mcp/<repo-key>`, behind a bearer token that changes on
+every launch ([ADR-064](docs/adr/ADR-064-shared-http-server.md); details in
+[`docs/agents/shared-server.md`](docs/agents/shared-server.md)). Stdio is unchanged and stays the default.
+
+Put this in the repo's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "codebase-indexer": {
+      "type": "http",
+      "url": "http://127.0.0.1:47531/mcp/<repo-key>",
+      "headersHelper": "code-indexer-connect"
+    }
+  }
+}
+```
+
+- **`<repo-key>`** comes from the folder: run `code-indexer-connect --print-url` in the repo and paste
+  the URL it prints.
+- **`headersHelper`** runs each time Claude Code connects (and again after a 401), with 10 s allowed. It
+  starts the server if it isn't running, **registers the repo** (its working directory is the project's,
+  or pass `--repo <path>`; a user-scope entry must pass it) and prints
+  `{"Authorization": "Bearer <token>"}`. The token is read from a per-user file, so it never goes into
+  a config file or a command line. Trust the folder first: Claude Code does not run a project's helper
+  before that.
+- **The first session after a cold start can come up disconnected.** The helper waits at most 8 s for
+  the server, which takes 6.6 to 10.9 s to answer on the author's laptop (ADR-064, Log (d)), and Claude
+  Code's docs describe no retry of a refused first connect. If the server shows as disconnected, run
+  `/mcp` and reconnect: the helper runs again, finds the server up, registers the repo and prints the
+  header. To avoid it, run `code-indexer-connect` once (it starts the server) before opening sessions.
+- **The CLI form** `claude mcp add --transport http codebase-indexer http://127.0.0.1:47531/mcp/<repo-key>`
+  writes the URL. Its `--header` option takes one fixed value, which goes stale at the next launch, so
+  add the `headersHelper` line to the entry it wrote instead.
+- **Interpreter:** the helper starts the server with the Python that runs it. Run `pip install -e .` in
+  the interpreter you want (pythoncore-3.14 is recommended) and make `code-indexer-connect` come from it.
+- A repo is served only if its `[embeddings]` match the server's; otherwise registering it fails with a
+  409 and it keeps using stdio.
 
 ## MCP Tools Reference
 

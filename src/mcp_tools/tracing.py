@@ -394,7 +394,7 @@ def _load_rules(rules_path: str | None = None) -> list[dict]:
     re-enable the Firebase/Firestore rule set.
     """
     if rules_path is None:
-        candidate = os.path.join(os.getcwd(), "rules.yaml")
+        candidate = os.path.join(srv._repo_root(), "rules.yaml")
         rules_path = candidate if os.path.exists(candidate) else None
     if rules_path is None:
         return []

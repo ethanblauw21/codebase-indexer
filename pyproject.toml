@@ -39,6 +39,7 @@ dependencies = [
 [project.scripts]
 code-indexer       = "incremental_indexer:main"
 code-indexer-serve = "MCPServer:main"
+code-indexer-connect = "connect:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -48,6 +49,7 @@ py-modules = [
     "call_resolver",
     "category_tagger",
     "config",
+    "connect",
     "core",
     "db",
     "device",
@@ -66,8 +68,12 @@ py-modules = [
     "model_host",
     "RecFileSearch",
     "redact",
+    "repo_context",
+    "repo_writer",
     "reranker",
     "scan_policy",
+    "shared_host",
+    "shared_server",
     "source",
     "stable_id",
     "summarizer",

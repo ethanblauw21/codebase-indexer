@@ -79,6 +79,8 @@ ADR-009 ──► ADR-014     fusion must be parameterized before weights can be
 ADR-007 ──► ADR-014     the held-out split the anti-overfit gate needs
 ADR-005 ◄─► ADR-017     mutual — the Tier-B→Tier-A promotion path
 ADR-005 ──► ADR-016     trigger-gated; promote only on a second consumer
+ADR-064 ──► follow-ups  segmem and the Node MCPs copy the shared-server pattern; a logon task; switching the
+                        live registrations from stdio. Each is @edb's call ([B-080](./backlog.md#b-080))
 ```
 
 Every edge above has an **unbuilt ADR on at least one end**, which is why none of them are currently

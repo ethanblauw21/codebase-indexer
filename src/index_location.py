@@ -11,6 +11,10 @@ that is the same from the main folder and every linked worktree.
 Resolved once per process from the working directory, like ``REPO_PATH``. Tests
 that change directory or config call ``reset()``.
 
+ADR-064: a shared server binds a repo root per call (``config.bind_root``). Then the
+answer is resolved from that root, cached per root, and **absolute**: it does not
+depend on the process's working directory, which the shared server never changes.
+
 A leaf module: ``os``, ``subprocess`` and ``config``.
 """
 from __future__ import annotations
@@ -23,6 +27,7 @@ import config
 GIT_INDEX_DIRNAME = "code-index"
 
 _cached: str | None = None
+_cached_by_root: dict[str, str] = {}      # ADR-064: one answer per bound repo root
 
 
 def git_common_dir(path: str) -> str | None:
@@ -65,8 +70,8 @@ def ref_display(repo_path: str, ref: str) -> str:
 
 
 def resolve_index_dir(repo_path: str | None = None) -> str:
-    """Compute the index directory for ``repo_path`` (default: cwd). No caching."""
-    repo_path = repo_path or os.getcwd()
+    """Compute the index directory for ``repo_path`` (default: the bound root, else cwd). No caching."""
+    repo_path = repo_path or config.current_root()
     if git_ref(repo_path) is None:
         return config.index_dir_setting(repo_path)
     common = git_common_dir(repo_path)
@@ -77,7 +82,17 @@ def resolve_index_dir(repo_path: str | None = None) -> str:
 
 
 def index_dir() -> str:
-    """This process's index directory, resolved from the working directory on first use."""
+    """This process's index directory, resolved from the working directory on first use.
+
+    With a repo root bound (ADR-064) it is that repo's, as an absolute path.
+    """
+    root = config.bound_root()
+    if root is not None:
+        found = _cached_by_root.get(root)
+        if found is None:
+            found = _cached_by_root[root] = os.path.normpath(
+                os.path.join(root, resolve_index_dir(root)))     # absolute stays as it is
+        return found
     global _cached
     if _cached is None:
         _cached = resolve_index_dir()
@@ -88,3 +103,4 @@ def reset() -> None:
     """Forget the resolved directory (tests that change cwd or config)."""
     global _cached
     _cached = None
+    _cached_by_root.clear()

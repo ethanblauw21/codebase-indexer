@@ -65,7 +65,9 @@ benchmark harness · [008](./adr/ADR-008-measured-conformance-edge-confidence.md
 [016](./adr/ADR-016-persisted-symbol-tree.md) persisted symbol tree *(deferred stub)*
 
 **Runtime:** [024](./adr/ADR-024-gpu-auto-device-selection.md) GPU auto-detection ·
-[020](./adr/ADR-020-unified-device-resolution.md) unified device resolution
+[020](./adr/ADR-020-unified-device-resolution.md) unified device resolution ·
+[064](./adr/ADR-064-shared-http-server.md) one shared HTTP server for all repos
+(reference: [`agents/shared-server.md`](./agents/shared-server.md))
 
 **Reach + research *(all unbuilt)*:**
 [012](./adr/ADR-012-cross-repository-cross-service-graph.md) cross-repo graph ·

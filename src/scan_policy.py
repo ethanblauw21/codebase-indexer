@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from functools import cached_property
 
-from config import find_config_path, index_dir_setting, load_indexer_config
+from config import current_root, find_config_path, index_dir_setting, load_indexer_config
 
 # ---------------------------------------------------------------------------
 # Defaults — one home per knob (ADR-026 §8)
@@ -410,7 +410,7 @@ def scan_policy(start_dir: str | None = None) -> ScanPolicy:
     launched from ``src/``; resolved from cwd, ``extra_root_dirs = ["benchmarks"]``
     would be matched against ``src/`` and quietly do nothing.
     """
-    key = os.path.abspath(start_dir or os.getcwd())
+    key = os.path.abspath(start_dir or current_root())
     cached = _cache.get(key)
     if cached is not None:
         return cached

@@ -243,7 +243,7 @@ def ensure_host() -> dict:
 
 
 def _project() -> str:
-    return os.path.basename(os.getcwd())
+    return os.path.basename(config.current_root())      # ADR-064: the bound repo, else the cwd
 
 
 # ── when the host fails (ADR-048, #66) ──────────────────────────────────────

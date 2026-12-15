@@ -15,6 +15,7 @@ if __name__ != "MCPServer":
         raise SystemExit
 
 import blas_threads  # noqa: F401 — B-062: before anything imports numpy or faiss
+import contextlib
 import contextvars
 import functools
 import os
@@ -28,6 +29,9 @@ from typing import Annotated, Literal
 import anyio
 from mcp.server.fastmcp import FastMCP
 from pydantic import Field
+
+import config
+import repo_context
 
 # ---------------------------------------------------------------------------
 # Index state (ADR-047)
@@ -58,7 +62,7 @@ def _server_instructions(repo_path: str | None = None) -> str:
     Kept short: every session pays for it.
     """
     from index_location import git_ref
-    repo_path = repo_path or os.getcwd()
+    repo_path = repo_path or config.current_root()      # ADR-064: the bound repo, else the cwd
     try:
         ref = git_ref(repo_path)
     except ValueError:
@@ -144,6 +148,81 @@ _bound: contextvars.ContextVar["IndexState | None"] = contextvars.ContextVar(
     "index_state", default=None)
 
 
+class _DefaultSlot:
+    """The stdio server's one repo: the module globals above, under the names a `RepoContext` has.
+
+    ADR-064. `_slot()` hands back the bound repo's `RepoContext` in a shared server and this in
+    stdio, so the state functions below are written once. Reading the globals at call time (not
+    copying them) is what lets the tests that patch `MCPServer._state` keep patching it.
+    """
+
+    @property
+    def state(self):
+        return _state
+
+    @state.setter
+    def state(self, value):
+        global _state
+        _state = value
+
+    @property
+    def generation(self):
+        return _generation
+
+    @generation.setter
+    def generation(self, value):
+        global _generation
+        _generation = value
+
+    @property
+    def load_lock(self):
+        return _load_lock
+
+    @property
+    def reload_lock(self):
+        return _reload_lock
+
+    @property
+    def reindex_lock(self):
+        return _reindex_lock
+
+    @property
+    def read_limiter(self):
+        return _read_limiter
+
+    @read_limiter.setter
+    def read_limiter(self, value):
+        global _read_limiter
+        _read_limiter = value
+
+    @property
+    def observers(self):
+        return _observers
+
+
+_DEFAULT_SLOT = _DefaultSlot()
+
+
+def _slot():
+    """The repo this call reads: the bound `RepoContext` (shared server), else the module globals."""
+    return repo_context.current() or _DEFAULT_SLOT
+
+
+def _repo_root() -> str:
+    """The folder the index is of: the bound repo's root, else the working directory (stdio)."""
+    return config.current_root()
+
+
+def _index_dir() -> str:
+    """The index directory of this call's repo: absolute when a repo is bound, else
+    `incremental_indexer.INDEX_DIR` (read when called, as the tools always did)."""
+    ctx = repo_context.current()
+    if ctx is not None:
+        return ctx.index_dir
+    from incremental_indexer import INDEX_DIR
+    return INDEX_DIR
+
+
 def _faiss_stamp(index_dir: str | None = None) -> tuple:
     """(name, mtime_ns, size) of every saved FAISS index: changes whenever any process saves."""
     if index_dir is None:
@@ -165,30 +244,30 @@ def _faiss_stamp(index_dir: str | None = None) -> tuple:
 
 def _load_state() -> IndexState:
     """Build a new generation from disk (slow: reads FAISS files and SQLite)."""
-    global _generation
+    slot = _slot()
     stamp = _faiss_stamp()      # taken first: a save during the load triggers one more reload
     retriever = HybridRetriever()
-    with _reload_lock:
-        _generation += 1
-        return IndexState(retriever=retriever, stamp=stamp, generation=_generation)
+    with slot.reload_lock:
+        slot.generation += 1
+        return IndexState(retriever=retriever, stamp=stamp, generation=slot.generation)
 
 
 def _ensure_indexes() -> IndexState:
     """The current state, loading it on first use and reloading it when another
     process has saved since it was loaded."""
-    global _state
-    st = _state
+    slot = _slot()
+    st = slot.state
     if st is None:
-        with _load_lock:
-            if _state is None:
-                _state = _load_state()
-            return _state
+        with slot.load_lock:
+            if slot.state is None:
+                slot.state = _load_state()
+            return slot.state
     # ADR-038 (B-033 fix 3): another process (the watching server, or a terminal
     # build) saved since this server loaded; serve the new vectors, not the old.
     if _faiss_stamp() != st.stamp:
         print("[MCP] The index was saved by another process; reloading.")
         _reload_indexes()
-    return _state
+    return slot.state
 
 
 def _index() -> IndexState:
@@ -253,14 +332,14 @@ def _tool(*, reads_index: bool = True, **hints):
 
         @functools.wraps(fn)
         async def run_in_thread(*args, **kwargs):
-            global _read_limiter
             call = functools.partial(bound, *args, **kwargs)
             if not reads_index:
                 out = await anyio.to_thread.run_sync(call)
             else:
-                if _read_limiter is None:
-                    _read_limiter = anyio.CapacityLimiter(1)
-                out = await anyio.to_thread.run_sync(call, limiter=_read_limiter)
+                slot = _slot()          # one limiter per repo: repo B's reads never queue behind A's
+                if slot.read_limiter is None:
+                    slot.read_limiter = anyio.CapacityLimiter(1)
+                out = await anyio.to_thread.run_sync(call, limiter=slot.read_limiter)
             if not isinstance(out, str):
                 return out
             if kwargs.get("format") == "json":
@@ -581,7 +660,7 @@ def _require_built_index(tool: str) -> str:
     A built index has ``last_verified_at`` (ADR-025 §4). The empty ``graph.db`` that
     binding the index at a tool's entry creates (ADR-047) does not count.
     """
-    from incremental_indexer import INDEX_DIR
+    INDEX_DIR = _index_dir()
     if not _index_built(INDEX_DIR):
         raise RuntimeError(
             f"{tool}: no index has been built in {INDEX_DIR}. Run `reindex` first, then "
@@ -616,7 +695,7 @@ def _git_run(*args: str) -> str:
     import subprocess
     try:
         done = subprocess.run(
-            ["git", *args], cwd=os.getcwd(), capture_output=True, text=True,
+            ["git", *args], cwd=_repo_root(), capture_output=True, text=True,
             encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=_GIT_TIMEOUT,
         )
     except FileNotFoundError as exc:
@@ -694,10 +773,10 @@ def _reload_indexes() -> None:
     state it bound at entry (ADR-047); the old state is freed when the last such
     call returns.
     """
-    global _state
+    slot = _slot()
     new = _load_state()
-    with _reload_lock:
-        _state = new
+    with slot.reload_lock:
+        slot.state = new
 
 
 class _ReindexDebouncer:
@@ -716,7 +795,8 @@ class _ReindexDebouncer:
     later events fold into it, since it reads the disk only once it starts.
     """
 
-    def __init__(self, delay: float = 3.0) -> None:
+    def __init__(self, delay: float = 3.0, ctx=None) -> None:
+        self._ctx    = ctx      # ADR-064: the repo a shared server's debouncer works for
         self._delay  = delay
         self._timer: threading.Timer | None = None
         self._lock   = threading.Lock()
@@ -731,6 +811,11 @@ class _ReindexDebouncer:
             self._timer.start()
 
     def _fire(self) -> None:
+        # A timer thread inherits no context: a shared server's debouncer binds its own repo.
+        with (repo_context.bind(self._ctx) if self._ctx is not None else contextlib.nullcontext()):
+            self._fire_bound()
+
+    def _fire_bound(self) -> None:
         with self._lock:
             self._timer = None
             if self._queued:
@@ -738,9 +823,9 @@ class _ReindexDebouncer:
             self._queued = True
         try:
             from datetime import datetime  # B-049: stamp the watchdog's start/complete lines
-            from incremental_indexer import INDEX_DIR, run_incremental
             from index_lock import WRITE_LOCK, describe_holder, holder, try_acquire
-            with _reindex_lock:
+            INDEX_DIR = _index_dir()
+            with _slot().reindex_lock:
                 with self._lock:
                     self._queued = False    # from here on, a new change needs a new run
                 # ADR-038 (B-033): a first build is an hour of GPU work nobody sees
@@ -749,18 +834,37 @@ class _ReindexDebouncer:
                     print("[Watchdog] No finished index here yet; skipped. Build it once "
                           "with `code-indexer` from a terminal.")
                     return
-                lock = try_acquire(INDEX_DIR, WRITE_LOCK, "watchdog")
-                if lock is None:
-                    print(f"[Watchdog] Another process is writing this index "
-                          f"({describe_holder(holder(INDEX_DIR, WRITE_LOCK) or {})}); "
-                          f"retrying in {_BUSY_RETRY_S:.0f} s.")
-                    self.schedule(_BUSY_RETRY_S)
-                    return
-                with lock:
+                if self._ctx is not None:
+                    # ADR-064: a shared server runs the write in a child whose working directory
+                    # is this repo (it takes write.lock itself, so this process must not hold it).
+                    import repo_writer
                     print(f"\n[{datetime.now():%H:%M:%S}] [Watchdog] Change detected — "
                           f"running incremental reindex...")
-                    run_incremental(interactive=False)   # ADR-026 §5 — nobody is watching
+                    code, text = repo_writer.run_writer(self._ctx.root, ["incremental"])
+                    if code == repo_writer.BUSY:
+                        print(f"[Watchdog] Another process is writing this index ({text}); "
+                              f"retrying in {_BUSY_RETRY_S:.0f} s.")
+                        self.schedule(_BUSY_RETRY_S)
+                        return
+                    if text:
+                        print(text)
+                    if code != 0:
+                        raise RuntimeError(f"the reindex process exited {code}")
                     _reload_indexes()
+                else:
+                    from incremental_indexer import run_incremental
+                    lock = try_acquire(INDEX_DIR, WRITE_LOCK, "watchdog")
+                    if lock is None:
+                        print(f"[Watchdog] Another process is writing this index "
+                              f"({describe_holder(holder(INDEX_DIR, WRITE_LOCK) or {})}); "
+                              f"retrying in {_BUSY_RETRY_S:.0f} s.")
+                        self.schedule(_BUSY_RETRY_S)
+                        return
+                    with lock:
+                        print(f"\n[{datetime.now():%H:%M:%S}] [Watchdog] Change detected — "
+                              f"running incremental reindex...")
+                        run_incremental(interactive=False)   # ADR-026 §5 — nobody is watching
+                        _reload_indexes()
             print(f"[{datetime.now():%H:%M:%S}] [Watchdog] Reindex complete — "
                   f"in-memory indexes reloaded.\n")
         except Exception as exc:
@@ -857,7 +961,7 @@ def start_watchdog(repo_path: str | None = None, debounce_seconds: float = 3.0):
         return None
 
     if repo_path is None:
-        repo_path = os.getcwd()
+        repo_path = _repo_root()
 
     # ADR-038 (B-053): no watchdog in a worktree made for parallel work.
     from index_lock import WATCH_LOCK, describe_holder, holder, try_acquire, worktree_refusal
@@ -893,7 +997,14 @@ def _retry_watch(repo_path: str, debounce_seconds: float, index_dir: str) -> Non
         print("[Watchdog] The watching server exited; this one takes over.")
         _start_observer(repo_path, debounce_seconds, lock)
 
-    timer = threading.Timer(_WATCH_RETRY_S, _attempt)
+    ctx = repo_context.current()
+
+    def _attempt_as_repo() -> None:
+        # A timer thread inherits no context: bind the repo this retry was started for.
+        with (repo_context.bind(ctx) if ctx is not None else contextlib.nullcontext()):
+            _attempt()
+
+    timer = threading.Timer(_WATCH_RETRY_S, _attempt_as_repo)
     timer.daemon = True
     timer.start()
 
@@ -906,13 +1017,14 @@ def _start_observer(repo_path: str, debounce_seconds: float, watch_lock):
     ref = git_ref(repo_path)
     if ref is not None:
         return _start_ref_poller(repo_path, ref, watch_lock)
-    debouncer = _ReindexDebouncer(delay=debounce_seconds)
+    ctx       = repo_context.current()      # None in stdio; a shared server's repo otherwise
+    debouncer = _ReindexDebouncer(delay=debounce_seconds, ctx=ctx)
     handler   = _CodeChangeHandler(debouncer, repo_path)
     observer  = Observer()
     observer.schedule(handler, repo_path, recursive=True)
     observer.daemon = True
     observer.start()
-    _observers.append((observer, watch_lock))   # the lock is held for the life of the process
+    _slot().observers.append((observer, watch_lock))   # the lock is held for the life of the process
     print(f"[Watchdog] Active — watching '{repo_path}' (debounce={debounce_seconds}s)")
     return observer
 
@@ -928,7 +1040,8 @@ class _RefPoller:
     """
 
     def __init__(self, repo_path: str, ref: str, interval: float,
-                 debouncer: "_ReindexDebouncer") -> None:
+                 debouncer: "_ReindexDebouncer", ctx=None) -> None:
+        self.ctx = ctx          # ADR-064: the repo a shared server's poller works for
         self.repo_path = repo_path
         self.ref = ref
         self.interval = interval
@@ -937,8 +1050,8 @@ class _RefPoller:
         self.thread = threading.Thread(target=self._loop, name="ref-poller", daemon=True)
 
     def indexed_commit(self) -> str | None:
-        from incremental_indexer import INDEX_DIR
-        db_path = os.path.abspath(os.path.join(INDEX_DIR, "graph.db"))
+        db_path = os.path.abspath(os.path.join(
+            self.ctx.index_dir if self.ctx is not None else _index_dir(), "graph.db"))
         if not os.path.exists(db_path):
             return None
         try:
@@ -982,9 +1095,11 @@ class _RefPoller:
 
 def _start_ref_poller(repo_path: str, ref: str, watch_lock):
     from config import index_ref_poll_s
-    poller = _RefPoller(repo_path, ref, index_ref_poll_s(), _ReindexDebouncer(delay=0.0))
+    ctx = repo_context.current()
+    poller = _RefPoller(repo_path, ref, index_ref_poll_s(), _ReindexDebouncer(delay=0.0, ctx=ctx),
+                        ctx=ctx)
     poller.start()
-    _observers.append((poller, watch_lock))     # the lock is held for the life of the process
+    _slot().observers.append((poller, watch_lock))     # the lock is held for the life of the process
     from index_location import ref_display
     print(f"[Watchdog] Active — following {ref_display(repo_path, ref)} "
           f"(checked every {poller.interval:.0f} s)")
@@ -1071,14 +1186,19 @@ async def _serve_stdio(protocol_out) -> None:
         )
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
+    import sys
+    args = sys.argv[1:] if argv is None else list(argv)
+    if "--http" in args:
+        # ADR-064: one shared server for every registered repo, over HTTP on 127.0.0.1.
+        import shared_server
+        raise SystemExit(shared_server.main([a for a in args if a != "--http"]))
     import anyio
     _utf8_stdio()
     _detach_stdin()
     protocol_out = _claim_stdout()
     start_watchdog()
     anyio.run(_serve_stdio, protocol_out)
-
 
 
 # ---------------------------------------------------------------------------
