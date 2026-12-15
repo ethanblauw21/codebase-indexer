@@ -99,7 +99,7 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-063](#b-063) | Run a full build on a real ASP.NET project (EganEstimator) and check search quality; `obj/`, `bin/` and EF `Migrations/` get indexed by default | @edb, 2026-10-15 | S | **partly done** (#90, ADR-052: item 1); rest raw |
 | [B-064](#b-064) | Razor views (`.cshtml`) and Blazor components (`.razor`) are not indexed at all | @edb, 2026-10-15 | M–L | **partly done** (#90, ADR-052: level 1); rest raw |
 | [B-065](#b-065) | Benchmark the tier groupings {1,2,3}, {1,2} and {1} on build time AND retrieval accuracy, to find the best speed-to-accuracy trade | @edb, 2026-10-15 | M | raw |
-| [B-066](#b-066) | Sessions working on branches skip the index on purpose, because it covers only the base branch | cross-session survey, 2026-11-02 | M–L | option 1 promoted → [ADR-063](adr/ADR-063-branch-changed-files.md); rest raw |
+| [B-066](#b-066) | Sessions working on branches skip the index on purpose, because it covers only the base branch | cross-session survey, 2026-11-02 | M–L | option 1 promoted → [ADR-063](adr/ADR-063-branch-changed-files.md); rest raw; **open**: the 2026-12-15 re-run found calls=0 |
 | [B-067](#b-067) | Nothing records which tools are called, so usage can only be surveyed from agents' memory | cross-session survey, 2026-11-02 | S | raw |
 | [B-068](#b-068) | A git-mode index on an alias ref goes stale without warning when the alias's branch is retired | cross-session survey, 2026-11-02 | S | raw |
 | [B-069](#b-069) | `trace_data_flow` can't see writes made through a project's own helper; no way to add rules in `indexer.toml` | ADR-053 open question 3, 2026-11-02 | S | raw |
@@ -2177,7 +2177,7 @@ so schedule them as background jobs.
 
 ### B-066 — Sessions working on branches skip the index on purpose, because it covers only the base branch
 
-**Source:** cross-session survey, 2026-11-02 · **Status:** option 1 promoted → [ADR-063](adr/ADR-063-branch-changed-files.md) (marks hits and keeps them; the grep-level pass over the changed files is a follow-up); option 2 and V2's second index stay raw · **Size:** M–L
+**Source:** cross-session survey, 2026-11-02 · **Status:** option 1 promoted → [ADR-063](adr/ADR-063-branch-changed-files.md) (marks hits and keeps them; the grep-level pass over the changed files is a follow-up); option 2 and V2's second index stay raw; **still open**: the 2026-12-15 re-run (below) found no calls in its window · **Size:** M–L
 
 On 2026-11-02 every running Claude session (5) was asked how it used the code-indexer that day. **None
 had called a single tool.** Three had no server connected (playwright harness, TE3, claude-conductor).
@@ -2241,6 +2241,56 @@ What that means here:
 **Done when:** a re-run of the same survey, with sessions on branches, finds them calling the index
 rather than routing around it. The 2026-11-02 servers ran pre-ADR-049 code, but no reply blamed
 anything that changed since.
+
+#### Re-run 2026-12-15
+
+The survey is now a script, `tools/index_usage_survey.py` (tests in `tests/test_index_usage_survey.py`).
+It reads the Claude Code transcripts under `~/.claude/projects` and counts `tool_use` items named
+`mcp__codebase-indexer__*`. It keeps only the project folder, `gitBranch`, the `cwd` basename, the
+session file stem, the dates, the tool name and whether the call passed `ref`; no query text or
+message text is read into its output.
+
+**Window:** `--since 2026-12-11T13:20` (the ADR-063 merge) to `--until 2026-12-15T00:00`. A timestamp
+with no zone is read as the local time of the machine that ran it, and compared in UTC; `--since` is
+inclusive and `--until` is exclusive.
+
+**Command**, run from the repo root with no other flags:
+
+`python tools/index_usage_survey.py --since 2026-12-11T13:20 --until 2026-12-15T00:00`
+
+**Output**, verbatim (the script exited 0; no per-session lines were printed because no call matched):
+
+```
+0 codebase-indexer tool calls matched
+TOTAL calls=0 with_ref=0 sessions=0 files_scanned=1679 bad_lines=0 unreadable_files=0
+```
+
+`files_scanned` counts every top-level transcript file in `~/.claude/projects`, not only the files
+with entries in the window, so a rerun later can show a larger value (new sessions add files) while
+`calls`, `with_ref` and `sessions` stay fixed for this window unless a transcript inside it changes.
+
+**Limits:**
+- Sub-agent transcripts are not counted (only `<project>/*.jsonl` is read, not deeper folders).
+- A resumed session that copied its history into a new file can count the same call twice.
+- Only the server name `codebase-indexer` is counted. InventoryApp-V2 and GanttWebApp register
+  under that name; SOPCentral registers as `repo-indexer`, so its calls are not counted.
+- A call is placed by the `gitBranch` recorded on the transcript entry. The script does not know
+  an index's base, so "branch other than base" is judged by hand from the `branch=` field: for
+  InventoryApp-V2 the base is `main`; for GanttWebApp it is the staging line.
+
+**Ask the live sessions:** InventoryApp-V2: not asked. The one live session, `inventoryapp-v2-43`,
+was listed, but the link this run was made under refused a message to anyone except its reviewer.
+GanttWebApp: not asked (not granted).
+
+**Verdict: still open.** The window holds no `codebase-indexer` call from any session (`calls=0`,
+`sessions=0`), so there is no line to cite, from a branch or from a base branch. This run shows
+neither that sessions on branches now call the index (with or without `ref`) nor that they still
+route around it. The done-when needs at least one recorded call whose `branch=` is not the index's
+base, so B-066 stays open. The zero doesn't separate three causes: no session in the window did
+branch work, sessions had no `codebase-indexer` server connected, or sessions had it and chose
+`git grep` / `Read`. Nothing server-side records which it was ([B-067](#b-067)). The next rerun
+should use a window that starts after the servers were restarted onto ADR-063 code and holds
+known branch work in InventoryApp-V2 or GanttWebApp.
 
 **Related:** B-052, [B-020](#b-020) (diff-scoped tools), ADR-042, ADR-050 (`changed_symbols`,
 unmerged), B-067, B-068.
