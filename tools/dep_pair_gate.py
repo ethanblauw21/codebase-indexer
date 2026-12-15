@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Dependency-pair equivalence gate: Dependabot #112 (transformers 4.57.6 -> 5.10.1).
 
-The same CPU, offline gate that cleared #110 (fd58b57), run on master 94ddf07's pins.
+The same CPU, offline gate that cleared #110 (fd58b57), run on master c1dbe85's pins.
 Two arms are built, each in its own absolute-path venv under ``%TEMP%\\dep_gate``:
 
-    baseline   94ddf07's pyproject.toml, byte for byte (transformers==4.57.6)
+    baseline   c1dbe85's pyproject.toml, byte for byte (transformers==4.57.6)
     candidate  the same file with ONLY the transformers pin changed to 5.10.1
 
 Each arm gets its own ``git archive`` copy of the tree (the tripwire hardcodes
@@ -99,7 +99,7 @@ MODEL_ENV = {
 }
 _EXTRA_ENV = {"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
 
-TIMEOUT_S = {"embeddings": 1800, "reranker": 1800, "summaries": 7200, "tripwire": 7200}
+TIMEOUT_S = {"embeddings": 1800, "reranker": 1800, "summaries": 7200, "tripwire": 14400}
 ERROR_TAIL = 2000
 PROBE_SEED = 0
 
@@ -1052,7 +1052,7 @@ def build_record(work: Path) -> dict:
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "subject": {"pr": 112, "package": "transformers", "from": "4.57.6", "to": "5.10.1",
                     "base_commit": BASE_COMMIT,
-                    "baseline": "master 94ddf07 pyproject.toml, unchanged",
+                    "baseline": "master c1dbe85 pyproject.toml, unchanged",
                     "candidate": "the same file with only the transformers pin changed"},
         "method": {"probe_set_id": PROBE_SET_ID, "probe_set_sha256": PROBE_SET_SHA256,
                    "probe_sizes": {"embedding_documents": len(EMBED_DOCS), "embedding_queries": len(EMBED_QUERIES),

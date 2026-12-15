@@ -1,0 +1,69 @@
+Transcript of the dep_pair_gate commands for Dependabot #112 (transformers 4.57.6 -> 5.10.1).
+Base c1dbe85c8004326fd1bb3e9b917fa3d037ba752b, measured CPU-only and offline on this laptop.
+Note: the builder's shell refuses `>>` redirection, so each command's stdout/stderr below was copied
+verbatim from the tool result, not captured by a redirect.
+
+[fix note] before any step ran: the script's docstring (2 places) and the record's subject.baseline
+string still said 94ddf07; changed to c1dbe85. BASE_COMMIT was already c1dbe85c8004326fd1bb3e9b917fa3d037ba752b.
+
+$ python tools/dep_pair_gate.py setup --arm both
+[baseline] tree ok: 452 files, digest b187da82a162
+[baseline] venv ok: python 3.14.4, torch 2.15.0+cpu, transformers 4.57.6, sentence-transformers 5.7.0
+[candidate] tree ok: 452 files, digest b187da82a162
+[candidate] venv ok: python 3.14.4, torch 2.15.0+cpu, transformers 5.10.1, sentence-transformers 5.7.0
+pyproject.toml differs on exactly one line (line 20): "transformers==4.57.6", -> "transformers==5.10.1",
+exit=0
+
+$ python tools/dep_pair_gate.py warm
+cached: BAAI/bge-code-v1 -> D:\dev-cache\huggingface\hub\models--BAAI--bge-code-v1\snapshots\bd67852057c5d7ddcc7b8234d9d6c410117ed851
+already cached: Qwen/Qwen3-Reranker-0.6B -> D:\dev-cache\huggingface\hub\models--Qwen--Qwen3-Reranker-0.6B\snapshots\e61197ed45024b0ed8a2d74b80b4d909f1255473
+already cached: Qwen/Qwen2.5-Coder-1.5B-Instruct -> D:\dev-cache\huggingface\hub\models--Qwen--Qwen2.5-Coder-1.5B-Instruct\snapshots\2e1fd397ee46e1388853d2af2c993145b0f1098a
+exit=0
+
+$ python tools/dep_pair_gate.py probe --arm both --kind embeddings
+[baseline] embeddings: running ...
+[baseline] embeddings: ok in 82s
+[candidate] embeddings: running ...
+[candidate] embeddings: ok in 48s
+exit=0
+
+$ python tools/dep_pair_gate.py probe --arm both --kind reranker
+[baseline] reranker: running ...
+[baseline] reranker: ok in 29s
+[candidate] reranker: running ...
+[candidate] reranker: ok in 23s
+exit=0
+
+$ python tools/dep_pair_gate.py probe --arm both --kind summaries
+[baseline] summaries: running ...
+[baseline] summaries: ok in 376s
+[candidate] summaries: running ...
+[candidate] summaries: ok in 270s
+exit=0
+(the call passed the 600 s foreground limit while the candidate arm ran, so the shell moved it to
+the background by itself; it was not started a second time and exited with code 0)
+
+----------------------------------------------------------------------------------------------
+[history] attempt 2 (link l-20261215-175320-3e62), laptop, 2026-12-15. Not produced by a command of
+this attempt: the earlier attempt's `tripwire --arm both` was still running when this attempt began
+(started 09:59, at idle priority, which was set from outside the gate script because the run lagged
+the laptop). What is on disk under %TEMP%\dep_gate on the laptop, read by this attempt:
+  baseline\raw\tripwire.failed.json: timed_out true, exit_code null, seconds 7200.4. The gate killed
+    the arm at its TIMEOUT_S["tripwire"] = 7200 s limit (11:59). It produced no MRR.
+  baseline\logs\tripwire.log: pass 1 (summarization, 147 distinct texts) started 09:59:14. The summarizer
+    worker hit its group timeout twice on the first group of 96 (src/summarizer.py: 120 + 60 + 15*96 =
+    1620 s each), so summarization was switched off ("0 newly summarized, 147 empty"). Pass 2 started
+    10:53:22; the 155-text embed_batch loaded bge-code-v1 and was still running at the kill.
+  baseline\tree\benchmarks\real_repo\index\p-queue: graph.db (+wal/shm, write.lock), no vector files.
+  candidate: no tripwire file of any kind. Its arm started at 11:59 and was stopped, per the conductor
+    and on @edb's instruction ("2: C": stop the laptop run, run the gate on the Runner PC), before it
+    finished.
+The laptop's probe files (embeddings, reranker, summaries, both arms) are complete and are kept.
+Nothing under %TEMP%\dep_gate on the laptop was deleted or retried by this attempt, and no failure
+file was removed. The remaining steps run on the Runner PC (see the commands appended below).
+
+[fix note] tools/dep_pair_gate.py line 102: TIMEOUT_S["tripwire"] 7200 -> 14400. The tripwire child
+(summarize 147 texts, embed 155 texts, grade) did not fit in 7200 s on a throttled laptop, and an
+unthrottled arm is estimated at 1 to 2 hours, so 7200 s leaves no margin. The constant is not one of
+THRESHOLDS, PRIOR_EVIDENCE, EXPECTED_VERSIONS, the probe set, decide() or reproduces_ci(); no
+other line changed. The summarizer's own 1620 s group timeout is in src/ and was not touched.
