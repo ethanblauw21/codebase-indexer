@@ -117,9 +117,9 @@ def find_test_coverage(source_file: str, target_symbol: str = "",
 
     def as_json(direct, expected, elsewhere, semantic) -> str:
         return srv._json({"source_file": source_file, "symbol": target_symbol or None,
-                      "test_files_indexed": len(test_doc_by_file), "direct": direct,
-                      "direct_expected": expected, "elsewhere": elsewhere,
-                      "semantic": semantic, "patterns": test_patterns})
+                          "test_files_indexed": len(test_doc_by_file), "direct": direct,
+                          "direct_expected": expected, "elsewhere": elsewhere,
+                          "semantic": semantic, "patterns": test_patterns})
 
     if not test_doc_by_file:
         if format == "json":

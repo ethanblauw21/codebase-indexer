@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import blas_threads  # noqa: F401 — B-062: before anything imports numpy or faiss
 import argparse
-import functools
 import hmac
 import json
 import os

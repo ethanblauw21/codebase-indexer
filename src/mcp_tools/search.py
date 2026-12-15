@@ -42,8 +42,8 @@ def semantic_code_search(query: str, format: srv.OutputFormat = "text", ref: str
     version_warning = chunker_version_warning(srv._db())
     if format == "json":
         return srv._json({"query": query, "warning": version_warning,
-                      **_pack_json(chunks, srv.embed_tokenizer.count_tokens, max_tokens=4000,
-                                   branch=branch)})
+                          **_pack_json(chunks, srv.embed_tokenizer.count_tokens, max_tokens=4000,
+                                       branch=branch)})
     if version_warning:
         header = f"{version_warning}\n\n" + header
     if branch is not None:

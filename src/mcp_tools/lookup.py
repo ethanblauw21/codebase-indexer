@@ -222,7 +222,7 @@ def get_file_outline(file: str, format: srv.OutputFormat = "text") -> str:
                             "start_line": loc["start_line"], "end_line": loc["end_line"],
                             "depth": depth})
         return srv._json({"file": path, "as_of": where or None,
-                      "changed_since_indexed": stale, "symbols": symbols})
+                          "changed_since_indexed": stale, "symbols": symbols})
 
     out = [f"--- OUTLINE: {path} ({len(locs)} symbol(s)) ---"]
     if where:
@@ -337,10 +337,10 @@ def get_symbol_source(symbol: str, file: str = "", format: srv.OutputFormat = "t
     shown_end = min(end, start + _SOURCE_MAX_LINES - 1)
     if format == "json":
         return srv._json({"symbol": symbol, "ambiguous": False, "fqn": hit["fqn"],
-                      "kind": hit["kind"], "file": path, "start_line": start, "end_line": end,
-                      "from": where or None, "notes": notes,
-                      "source": "\n".join(lines[start - 1:min(shown_end, len(lines))]),
-                      "lines_cut": end - shown_end})
+                          "kind": hit["kind"], "file": path, "start_line": start, "end_line": end,
+                          "from": where or None, "notes": notes,
+                          "source": "\n".join(lines[start - 1:min(shown_end, len(lines))]),
+                          "lines_cut": end - shown_end})
     out = [f"--- {hit['fqn']}  [{hit['kind']}]  {path}:{start}-{end} ---"]
     if where:
         out.append(f"(from {where})")

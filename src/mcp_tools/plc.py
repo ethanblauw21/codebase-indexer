@@ -71,8 +71,8 @@ def what_writes(tag: str, include_readers: bool = False, format: srv.OutputForma
             got = _sites(fqns, kind)
             return [{"routine": f, "rungs": got.get(f) or []} for f in fqns]
         return srv._json({"tag": tag, "found": True, "aliases": list(aliases),
-                      "writers": sites(writers, "WRITE"), "reader_count": len(readers),
-                      "readers": sites(readers, "READ") if include_readers else None})
+                          "writers": sites(writers, "WRITE"), "reader_count": len(readers),
+                          "readers": sites(readers, "READ") if include_readers else None})
 
     out = f"WRITES TO '{tag}'\n{'=' * (len(tag) + 12)}\n\n"
 
