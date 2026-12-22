@@ -112,7 +112,7 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
     """What is wrong with a git-mode alias ref's target, one sentence each (B-068).
 
     Only an alias (a symbolic ref, such as GanttWebApp's ``refs/code-index/target``) is
-    checked; a plain ref gets ``[]``. It warns when:
+    checked; a plain ref, ``HEAD`` and ``<remote>/HEAD`` get ``[]``. It warns when:
 
     - the target branch no longer exists (deleted, or pruned by a fetch);
     - the target's newest commit is over ``[indexer] alias_stale_days`` days old while
@@ -122,6 +122,8 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
     "Newer" compares the branch tips' committer dates. It never fetches and never
     re-points the alias. Anything git can't answer gives no warning.
     """
+    if ref.rsplit("/", 1)[-1] == "HEAD":
+        return []                                   # HEAD, <remote>/HEAD: git moves them
     sym = _git_lines(repo_path, "symbolic-ref", "-q", ref)
     if not sym or not sym[0].strip():
         return []                                   # not an alias, or git can't say

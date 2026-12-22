@@ -166,6 +166,17 @@ def test_a_plain_ref_is_never_checked(repo):
     assert warnings(repo, "main") == []
 
 
+def test_head_refs_are_not_aliases(repo):
+    # HEAD follows the checkout and <remote>/HEAD the remote's default branch: git moves
+    # them, nobody sets them by hand, so B-068's warning does not apply.
+    write_config(repo, follow="origin/integration/staging-*")
+    commit_on(repo, "integration/staging-2", NOW - 1 * DAY)
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/integration/staging-1")
+    assert warnings(repo, "HEAD") == []
+    assert warnings(repo, "refs/remotes/origin/HEAD") == []
+    assert warnings(repo, "origin/HEAD") == []
+
+
 def test_an_alias_to_a_local_branch_gets_no_age_check(repo):
     # "The remote" is undefined for a local target, so only `follow` applies to it.
     commit_on(repo, "staging-1", NOW - 30 * DAY, ref_prefix="refs/heads/")

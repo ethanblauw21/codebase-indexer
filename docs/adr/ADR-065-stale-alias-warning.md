@@ -47,7 +47,8 @@ names the alias's target, so nothing looks wrong.
 
 Each gives no warning:
 
-1. A plain (non-symbolic) ref.
+1. A plain (non-symbolic) ref, and `HEAD` or `<remote>/HEAD`: those are symbolic, but git moves
+   them (the checkout, the remote's default branch); nobody sets them by hand.
 2. An alias whose target is a local branch (`refs/heads/…`): no age check, because "the remote has
    newer commits elsewhere" has no remote to compare against. `follow` still applies.
 3. Branches on other remotes, `<remote>/HEAD` and other symbolic refs, and non-commit refs are not
