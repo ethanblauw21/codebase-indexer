@@ -81,10 +81,19 @@ wording says "if … is retired", and `alias_stale_days = 0` turns that trigger 
 - [x] `index_location.alias_warnings()` and its git helpers.
 - [x] `index_status` (`src/mcp_tools/maintenance.py`) prints `⚠️ ALIAS:` lines.
 - [x] `_server_instructions()` (`src/MCPServer.py`) leads with `⚠️ WARNING:` lines.
-- [x] New `tests/test_b068_stale_alias_warning.py` (21 tests), each on a throwaway git repo with
+- [x] New `tests/test_b068_stale_alias_warning.py` (22 tests), each on a throwaway git repo with
       dated commits: both triggers, thresholds, rivals that don't count, a deleted target, a plain
-      ref, outside a repository, bad config, the instructions line and `index_status`.
+      ref and `HEAD`, outside a repository, bad config, the instructions line and `index_status`.
 - [x] Test runs recorded (below).
 
 **2026-12-22, tests** (Linux cloud container, CPU, `HF_HUB_OFFLINE=1`; no model downloads):
-- see the branch's final commit message for the full-suite numbers against the base commit.
+- `python -m pytest tests/test_b068_stale_alias_warning.py tests/test_config_drift.py -q`: **33 passed**.
+- `python -m pytest --tb=short -q` on this branch: **1108 passed, 51 failed, 2 skipped** (165.7 s).
+- The same command on the base commit `c70d252` (a separate worktree): **1086 passed, 51 failed,
+  2 skipped**. The 51 failures are the same tests on both. 33 of them raise "couldn't connect to
+  huggingface.co" (tokenizer and model files, not reachable from this container); the rest are in
+  the same model-backed indexing and summarization tests (`test_two_pass_summarization`,
+  `test_summary_index`, `test_heal_missing_vectors`, `test_index_a_commit`, …). None is in a file
+  this branch changes.
+- `flake8 src` with CI's flags (`.github/workflows/ci.yml`): clean. Bare `flake8 src` (79-column
+  default) is not clean on the base either; the branch adds only E501 lines, none over 120 columns.
