@@ -76,7 +76,7 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-040](#b-040) | `index_status` answers a bad `since` with "0 files", and compares timestamps as text | Inspector run 2026-09-25, dogfood 2026-09-26 | S | **done** (#45) |
 | [B-041](#b-041) | `investigate_architecture` reports a reranking step that did not run | same dogfood, 2026-09-26 | S | **done** (#45) |
 | [B-042](#b-042) | `trace_data_flow` only understands Firestore and Next.js code | same dogfood, 2026-09-26 | M | raw |
-| [B-043](#b-043) | `map_module_communities` fills communities with names from outside the repo | same dogfood, 2026-09-26 | S–M | raw |
+| [B-043](#b-043) | `map_module_communities` fills communities with names from outside the repo | same dogfood, 2026-09-26 | S–M | **done** (#95, ADR-053) |
 | [B-044](#b-044) | After the first search, every in-process reindex runs out of VRAM and skips summaries | same dogfood, 2026-09-26 | S | **done** |
 | [B-045](#b-045) | No tool declares `readOnlyHint` | Inspector run, 2026-09-25 | S | **done** (#92, ADR-049) |
 | [B-046](#b-046) | The watchdog fires while the model host is starting, with no file saved | dogfood host run, 2026-09-26 | S | raw |
@@ -1433,7 +1433,7 @@ Option 1 is the fix. Option 2 is worth adding with it. It interacts with B-033's
 
 ### B-043 — `map_module_communities` fills communities with names from outside the repo
 
-**Source:** dogfood, 2026-09-26 · **Status:** raw · **Size:** S–M
+**Source:** dogfood, 2026-09-26 · **Status:** done (#95, [ADR-053](adr/ADR-053-graph-tools-tell-the-truth.md)) · **Size:** S–M
 
 - `get_graph_edges()` falls back to an edge's raw `target` when it did not resolve, so unresolved calls
   (`append`, `bool`, `ArgumentParser`) become graph nodes and show up as community members.
@@ -1441,6 +1441,11 @@ Option 1 is the fix. Option 2 is worth adding with it. It interacts with B-033's
   imports get no `resolved_target`), so the same filter would also remove every import link. Either
   resolve Python imports to files first, or drop unresolved CALLS targets only. Either one changes
   ADR-006's output and its modularity numbers.
+- **Built by ADR-053** (merged in #95): an edge is kept only when its target is a repo symbol or file, for
+  every kind; ADR-044's resolved imports keep the in-repo import links. "Drop unresolved CALLS only" was
+  measured there and rejected (it left 118 non-repo members). Re-checked 2026-12-22 on
+  `tests/test_graph_tools_communities.py`'s fixture: CALLS-only still keeps `os`, `argparse`, `typing`,
+  `Protocol` and the bare heritage names `Base` and `Animal` as community members; ADR-053 keeps none.
 
 ### B-044 — After the first search, every in-process reindex runs out of VRAM and skips summaries
 
