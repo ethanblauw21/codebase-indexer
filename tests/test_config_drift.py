@@ -85,6 +85,9 @@ def _wired() -> dict[tuple[str, str], object]:
         # ADR-042.
         ("indexer", "source"):             config.DEFAULT_INDEX_SOURCE,
         ("indexer", "ref_poll_s"):         config.DEFAULT_REF_POLL_S,
+        # B-068.
+        ("indexer", "alias_stale_days"):   config.DEFAULT_ALIAS_STALE_DAYS,
+        ("indexer", "follow"):             config.DEFAULT_FOLLOW,
         ("indexer", "index_dir"):          config.DEFAULT_INDEX_DIR,
         # ADR-038.
         ("indexer", "allow_linked_worktree"): config.DEFAULT_ALLOW_LINKED_WORKTREE,

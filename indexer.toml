@@ -24,6 +24,16 @@ index_dir = ".code-index"
 source = "worktree"
 ref_poll_s = 60.0
 
+# B-068: when source names an alias (a symbolic ref, e.g. `git symbolic-ref
+# refs/code-index/target refs/remotes/origin/integration/staging-<date>`), index_status
+# and the server's instructions warn if the alias's branch no longer exists, if its
+# newest commit is more than alias_stale_days old while another branch on the same
+# remote has newer commits (0 turns that off), or if a branch matching `follow` (a glob
+# over branch names, e.g. "origin/integration/staging-*"; "" turns it off) has newer
+# commits. They only warn: the alias is never re-pointed. Plain refs are not checked.
+alias_stale_days = 14
+follow = ""
+
 # ADR-038 (B-053): a linked git worktree (`git worktree add`) is refused as an index
 # writer — no watchdog, and `reindex` / `code-indexer` refuse — because parallel
 # sessions in worktrees would each drive a rebuild. Set true in a worktree that exists

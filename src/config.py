@@ -320,6 +320,31 @@ def index_ref_poll_s(start_dir: str | None = None) -> float:
                           .get("ref_poll_s", DEFAULT_REF_POLL_S)))
 
 
+DEFAULT_ALIAS_STALE_DAYS = 14
+DEFAULT_FOLLOW = ""
+
+
+def alias_stale_days(start_dir: str | None = None) -> int:
+    """``[indexer] alias_stale_days``: warn when a git-mode alias's target has had no commit
+    for this many days while its remote has newer commits on another branch (B-068).
+    0 or less turns that check off."""
+    value = load_indexer_config(start_dir).get("indexer", {}).get(
+        "alias_stale_days", DEFAULT_ALIAS_STALE_DAYS)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"[indexer].alias_stale_days must be a number of days, not {value!r}")
+    return int(value)
+
+
+def follow_pattern(start_dir: str | None = None) -> str:
+    """``[indexer] follow``: a glob over branch names (``origin/integration/staging-*``).
+    When a matching branch has newer commits than the one the index follows, git mode
+    warns (B-068). Empty turns that check off. It only warns; nothing is re-pointed."""
+    value = load_indexer_config(start_dir).get("indexer", {}).get("follow", DEFAULT_FOLLOW)
+    if not isinstance(value, str):
+        raise ValueError(f"[indexer].follow must be a glob string, not {value!r}")
+    return value.strip()
+
+
 DEFAULT_EMBED_OVERLAP = True
 
 
