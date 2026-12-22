@@ -101,7 +101,7 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-065](#b-065) | Benchmark the tier groupings {1,2,3}, {1,2} and {1} on build time AND retrieval accuracy, to find the best speed-to-accuracy trade | @edb, 2026-10-15 | M | raw |
 | [B-066](#b-066) | Sessions working on branches skip the index on purpose, because it covers only the base branch | cross-session survey, 2026-11-02 | M–L | option 1 promoted → [ADR-063](adr/ADR-063-branch-changed-files.md); rest raw; **open**: the 2026-12-15 re-run found calls=0 |
 | [B-067](#b-067) | Nothing records which tools are called, so usage can only be surveyed from agents' memory | cross-session survey, 2026-11-02 | S | raw |
-| [B-068](#b-068) | A git-mode index on an alias ref goes stale without warning when the alias's branch is retired | cross-session survey, 2026-11-02 | S | raw |
+| [B-068](#b-068) | A git-mode index on an alias ref goes stale without warning when the alias's branch is retired | cross-session survey, 2026-11-02 | S | **built** on `cloud/b068-stale-alias-warning`, needs review ([ADR-065](adr/ADR-065-stale-alias-warning.md)) |
 | [B-069](#b-069) | `trace_data_flow` can't see writes made through a project's own helper; no way to add rules in `indexer.toml` | ADR-053 open question 3, 2026-11-02 | S | raw |
 | [B-070](#b-070) | In git mode, `reindex()` warns the index is stale and advises a full rebuild, because it compares against the checkout's `HEAD` instead of the indexed ref | live passes on V2 and Gantt, 2026-11-02 | S | **done** (#99, ADR-056) |
 | [B-071](#b-071) | Docs-only merges to master still run the full CI and the 19-minute retrieval tripwire | @edb via conductor, from InventoryApp-V2's CI, 2026-11-02 | S | **done** (#97) |
@@ -2316,7 +2316,7 @@ its length and a hash, or leave it out.
 
 ### B-068 — A git-mode index on an alias ref goes stale without warning when the alias's branch is retired
 
-**Source:** cross-session survey, 2026-11-02 · **Status:** raw · **Size:** S
+**Source:** cross-session survey, 2026-11-02 · **Status:** built on `cloud/b068-stale-alias-warning`, needs review ([ADR-065](adr/ADR-065-stale-alias-warning.md)) · **Size:** S
 
 GanttWebApp's index reads `git:refs/code-index/target`, a symbolic ref set by hand, as the comment
 in its `indexer.toml` says:
