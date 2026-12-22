@@ -77,8 +77,14 @@ def _server_instructions(repo_path: str | None = None) -> str:
                "for one function (indexed version). ")
     if ref is not None:
         # ADR-042 §5: the index is a commit, read from git, not any folder.
-        from index_location import ref_display
+        from index_location import alias_warnings, ref_display
+        try:
+            warned = alias_warnings(repo_path, ref)     # B-068: a retired alias target
+        except ValueError:
+            warned = []                                 # index_status names the bad key
+        alias = "".join(f"⚠️ WARNING: {w} " for w in warned)
         return (
+            alias +
             f"This code index reflects {ref_display(repo_path, ref)}, read straight from git: not this "
             "folder's working tree, and not your branch. On a branch, pass `ref` to "
             "`semantic_code_search` or `investigate_architecture` instead of skipping the "

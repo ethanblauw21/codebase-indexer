@@ -15,12 +15,14 @@ ADR-064: a shared server binds a repo root per call (``config.bind_root``). Then
 answer is resolved from that root, cached per root, and **absolute**: it does not
 depend on the process's working directory, which the shared server never changes.
 
-A leaf module: ``os``, ``subprocess`` and ``config``.
+A leaf module: ``os``, ``subprocess`` and ``config`` (plus ``fnmatch`` and ``time``).
 """
 from __future__ import annotations
 
+import fnmatch
 import os
 import subprocess
+import time
 
 import config
 
@@ -67,6 +69,103 @@ def ref_display(repo_path: str, ref: str) -> str:
         return ref
     target = out.stdout.strip() if out.returncode == 0 else ""
     return f"{ref} (→ {target})" if target else ref
+
+
+def _git_lines(repo_path: str, *args: str) -> list[str] | None:
+    """``git <args>``'s output lines, or None when git fails or can't run."""
+    try:
+        out = subprocess.run(
+            ["git", *args], cwd=repo_path, capture_output=True, text=True,
+            stdin=subprocess.DEVNULL, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out.stdout.splitlines() if out.returncode == 0 else None
+
+
+def _branch_tips(repo_path: str, *patterns: str) -> list[tuple[str, str, int]] | None:
+    """``(full name, short name, committer time)`` for every branch under ``patterns``,
+    leaving out symbolic refs (``origin/HEAD``) and refs that name no commit."""
+    lines = _git_lines(
+        repo_path, "for-each-ref",
+        "--format=%(refname)%00%(refname:short)%00%(symref)%00%(objecttype)%00"
+        "%(committerdate:unix)", *patterns)
+    if lines is None:
+        return None
+    tips = []
+    for line in lines:
+        parts = line.split("\0")
+        if len(parts) != 5:
+            continue
+        full, short, symref, kind, when = parts
+        if symref or kind != "commit" or not when.isdigit():
+            continue
+        tips.append((full, short, int(when)))
+    return tips
+
+
+def _day(ts: int) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(ts))
+
+
+def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> list[str]:
+    """What is wrong with a git-mode alias ref's target, one sentence each (B-068).
+
+    Only an alias (a symbolic ref, such as GanttWebApp's ``refs/code-index/target``) is
+    checked; a plain ref gets ``[]``. It warns when:
+
+    - the target branch no longer exists (deleted, or pruned by a fetch);
+    - the target's newest commit is over ``[indexer] alias_stale_days`` days old while
+      another branch on the same remote has a newer commit (remote-tracking targets only);
+    - a branch matching ``[indexer] follow`` has a newer commit than the target.
+
+    "Newer" compares the branch tips' committer dates. It never fetches and never
+    re-points the alias. Anything git can't answer gives no warning.
+    """
+    sym = _git_lines(repo_path, "symbolic-ref", "-q", ref)
+    if not sym or not sym[0].strip():
+        return []                                   # not an alias, or git can't say
+    target = sym[0].strip()
+    short = target
+    for prefix in ("refs/heads/", "refs/remotes/"):
+        if target.startswith(prefix):
+            short = target[len(prefix):]
+            break
+    repoint = f"repoint it with `git symbolic-ref {ref} <branch>`"
+
+    tip = _git_lines(repo_path, "log", "-1", "--format=%ct", f"{target}^{{commit}}", "--")
+    if not tip or not tip[0].strip().isdigit():
+        if _git_lines(repo_path, "rev-parse", "--verify", "--quiet", f"{target}^{{commit}}"):
+            return []                               # it exists; git just gave no date
+        return [f"alias {ref} points to {short}, which no longer exists (deleted or "
+                f"pruned); the index stays on the last commit it read. R{repoint[1:]}."]
+    tip_at = int(tip[0].strip())
+    now = time.time() if now is None else now
+    warnings = []
+
+    days = config.alias_stale_days(repo_path)
+    if days > 0 and target.startswith("refs/remotes/") and now - tip_at > days * 86400:
+        remote = target[len("refs/remotes/"):].split("/", 1)[0]
+        others = [t for t in (_branch_tips(repo_path, f"refs/remotes/{remote}/") or [])
+                  if t[0] != target and t[2] > tip_at]
+        if others:
+            newest = max(others, key=lambda t: t[2])
+            warnings.append(
+                f"alias {ref} points to {short}, which has had no commit since "
+                f"{_day(tip_at)} (over {days} days), while {newest[1]} has commits from "
+                f"{_day(newest[2])}; if {short} is retired, {repoint}.")
+
+    pattern = config.follow_pattern(repo_path)
+    if pattern:
+        matches = [t for t in (_branch_tips(repo_path, "refs/heads/", "refs/remotes/") or [])
+                   if t[0] != target and t[2] > tip_at and fnmatch.fnmatchcase(t[1], pattern)]
+        if matches:
+            newest = max(matches, key=lambda t: t[2])
+            warnings.append(
+                f"alias {ref} points to {short}, but {newest[1]} matches "
+                f"[indexer].follow = {pattern!r} and has newer commits ({_day(newest[2])}); "
+                f"if that is the current branch, {repoint}.")
+    return warnings
 
 
 def resolve_index_dir(repo_path: str | None = None) -> str:

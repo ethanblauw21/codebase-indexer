@@ -356,6 +356,15 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
     else:
         lines.append("last_indexed_commit: (none recorded)")
 
+    # B-068: an alias that still points at a retired or deleted branch looks current.
+    if ref is not None:
+        from index_location import alias_warnings
+        try:
+            warned = alias_warnings(srv._repo_root(), ref)
+        except ValueError as exc:                       # a bad [indexer] alias key
+            warned = [f"alias check skipped: {exc}"]
+        lines.extend(f"⚠️ ALIAS:            {w}" for w in warned)
+
     # B-028: each FAISS index must hold exactly one vector per chunk row. Since
     # ADR-037 every reindex repairs a difference (a run killed before its save), so a
     # mismatch that survives a reindex is a bug.
