@@ -1,6 +1,6 @@
 # ADR-065: Warn When a Git-Mode Alias Points at a Retired or Missing Branch
 
-**Status:** proposed
+**Status:** accepted (merged 2026-12-23)
 **Date:** 2026-12-22
 **Branch:** `cloud/b068-stale-alias-warning`
 **Reviewer:** @edb
@@ -101,7 +101,8 @@ Each gives no warning:
 
 ## Consequences
 
-**Better:** a session on a retired staging alias sees the warning in its first instructions and in
+**Better:** when the retired branch is gone, or the repo sets `follow` or `alias_stale_days`, a
+session on a retired staging alias sees the warning in its first instructions and in
 `index_status`, with the command that fixes it (with a placeholder where a name is unsafe to paste).
 **Worse:** three to five extra `git` calls per `index_status` and per instructions build, each with a
 10 s timeout (milliseconds on a normal repo). The instructions are built at connect, so a branch cut
@@ -185,3 +186,5 @@ and no `follow` set, a retired branch that still exists here gives no warning.
   `index_status` keeps `readOnlyHint`). `index_status` returned `isError: false` with a `⚠️ ALIAS:`
   line showing the name as `\u`-escapes and the command with `refs/remotes/origin/<branch>`.
   `since=garbage` returned `isError: true`.
+- [x] 2026-12-23: `alias_stale_days` now defaults to `0`, so trigger 1 is off until a repo sets it.
+  `tests/test_b068_stale_alias_warning.py` and `tests/test_config_drift.py`: 98 passed.
