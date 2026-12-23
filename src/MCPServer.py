@@ -80,8 +80,8 @@ def _server_instructions(repo_path: str | None = None) -> str:
         from index_location import alias_warnings, ref_display
         try:
             warned = alias_warnings(repo_path, ref)     # B-068: a retired alias target
-        except ValueError:
-            warned = []                                 # index_status names the bad key
+        except Exception:                               # advisory: never stops the server
+            warned = []                                 # index_status reports the error
         alias = "".join(f"⚠️ WARNING: {w} " for w in warned)
         return (
             alias +

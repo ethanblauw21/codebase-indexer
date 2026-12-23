@@ -324,15 +324,16 @@ DEFAULT_ALIAS_STALE_DAYS = 14
 DEFAULT_FOLLOW = ""
 
 
-def alias_stale_days(start_dir: str | None = None) -> int:
+def alias_stale_days(start_dir: str | None = None) -> float:
     """``[indexer] alias_stale_days``: warn when a git-mode alias's target has had no commit
     for this many days while its remote has newer commits on another branch (B-068).
-    0 or less turns that check off."""
+    A fraction counts (0.5 is half a day); 0 or less turns that check off."""
     value = load_indexer_config(start_dir).get("indexer", {}).get(
         "alias_stale_days", DEFAULT_ALIAS_STALE_DAYS)
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"[indexer].alias_stale_days must be a number of days, not {value!r}")
-    return int(value)
+    if (isinstance(value, bool) or not isinstance(value, (int, float))
+            or not abs(value) < float("inf")):      # TOML has inf and nan
+        raise ValueError(f"[indexer].alias_stale_days must be a finite number of days, not {value!r}")
+    return value
 
 
 def follow_pattern(start_dir: str | None = None) -> str:

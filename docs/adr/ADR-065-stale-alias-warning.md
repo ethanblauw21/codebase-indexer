@@ -21,25 +21,48 @@ names the alias's target, so nothing looks wrong.
 - **One check, `index_location.alias_warnings(repo_path, ref)`.** It returns a list of warning
   strings, empty when there is nothing to say. `index_status` prints each as a `⚠️ ALIAS:` line,
   and `_server_instructions()` puts each in front of the git-mode instructions as `⚠️ WARNING: …`.
-  It only reads (`git symbolic-ref`, `log`, `rev-parse`, `for-each-ref`); it never moves the alias.
+  It only reads (`git symbolic-ref`, `log`, `rev-parse`, `for-each-ref`, `remote`); it never
+  moves the alias. Git output is decoded as UTF-8 with `errors="replace"` (here and in
+  `ref_display`), so a branch name outside the Windows locale codec cannot crash the server.
 - **Only an alias is checked.** If `git symbolic-ref -q <ref>` fails, `<ref>` is a plain branch
   or ref and the check returns nothing.
 - **Trigger 1, B-068's age rule.** The target is a remote-tracking branch (`refs/remotes/<remote>/…`),
   its tip commit is more than `[indexer] alias_stale_days` days old (committer date), and another
-  branch on the **same remote** has a newer tip. The warning names that branch and its date and
-  gives the `git symbolic-ref` command to repoint.
+  branch on the **same remote** has a newer tip. The warning names that branch and its date.
 - **Trigger 2, B-068's pattern rule.** `[indexer] follow` is a glob matched (case-sensitive
-  `fnmatch`) against the short names of local and remote-tracking branches, for example
-  `origin/integration/staging-*`. A match other than the target whose tip is newer than the
-  target's warns. Both triggers can fire together.
-- **A target that no longer exists warns.** If the alias points at a branch that was deleted or
-  pruned, the warning says so; the index stays on the last commit it read. B-068's two triggers do
-  not name this case, but the task's objective does ("a branch that no longer exists").
+  `fnmatch`) against the names of local and remote-tracking branches without `refs/heads/` or
+  `refs/remotes/`, for example `origin/integration/staging-*`. A match other than the target whose
+  tip is newer than the target's warns. Both triggers can fire together.
+- **`follow` never points backwards.** When the target itself matches `follow`, a match counts only
+  if its tip is newer **and** its name sorts after the target's. Names are compared without
+  `refs/heads/` or `refs/remotes/<remote>/`, with digit runs as numbers (`staging-10` after
+  `staging-9`); an equal name does not count. So a late hotfix on an old staging branch is not
+  suggested, and trigger 1 ignores such a branch too (rivals that do not match `follow` are chosen
+  as before). When the target does not match `follow`, only the newer-tip rule applies. Of several
+  matches, the warning names the one that sorts last, not the one with the latest tip.
+  **Limit:** a series whose names do not sort in time order may get no `follow` warning.
+- **An alias that does not resolve warns.** The check resolves the alias itself, not only its
+  target's text. If the target is a full refname, the branch was deleted or pruned: the warning says
+  it no longer exists. If not, the alias was set as a short name (git accepts `git symbolic-ref
+  <alias> origin/new` with exit 0, but the alias then resolves to nothing): the warning says the
+  alias does not resolve and that the full refname is needed. Either way the index stays on the last
+  commit it read. B-068's two triggers do not name this case, but the task's objective does ("a
+  branch that no longer exists").
+- **The command is complete.** It reads `git symbolic-ref <alias> <full refname>`
+  (`refs/remotes/…`, or `refs/heads/…` for a local `follow` match) and can be pasted; a name with
+  characters a shell acts on is quoted. With no branch to name it shows
+  `refs/remotes/<remote>/<branch>`, with the remote filled in when the target gives one.
+- **Git errors give no warning.** A timeout, a git that fails to start, or an unexpected exit code
+  is silence. "No longer exists" and "does not resolve" need git's positive answer that the ref is
+  missing (`git rev-parse --verify --quiet` exiting 1).
 - **Config.** Two new `[indexer]` keys, shipped in `indexer.toml` with the code defaults
-  (`tests/test_config_drift.py`): `alias_stale_days = 14` (`0` or less turns trigger 1 off) and
-  `follow = ""` (off). B-068 wrote the pattern key as `[index] follow`; it lives under
-  `[indexer]` beside `source` and `ref_poll_s`. A wrong type raises `ValueError`; `index_status`
-  shows it as `alias check skipped: …`, and the instructions line drops the warning quietly.
+  (`tests/test_config_drift.py`): `alias_stale_days = 14` (`0` or less turns trigger 1 off;
+  fractions count, so `0.5` is half a day; `inf`, `-inf` and `nan` are refused) and `follow = ""`
+  (off). B-068 wrote the pattern key as `[index] follow`; it lives under `[indexer]` beside
+  `source` and `ref_poll_s`. A wrong type or a non-finite number raises `ValueError`.
+- **The check never stops the server.** Any exception from it is caught at both call sites:
+  `index_status` shows `alias check skipped: …` in an otherwise full report, and the instructions
+  keep their normal text without the warning.
 - **Warn only; never auto-follow.** B-068's "watch for": following a pattern would switch to a new
   branch with a large diff without anyone asking. That stays @edb's call.
 
@@ -57,12 +80,14 @@ Each gives no warning:
    nothing leaves no trace, and reflogs expire).
 5. "Newer" means a strictly later committer date on the rival's tip.
 6. Any git error (no repository, a timeout) means no warning.
+7. An alias that resolves to something that is not a commit: the ref exists, so it is not reported
+   as missing.
 
 ## Consequences
 
 **Better:** a session on a retired staging alias sees the warning in its first instructions and in
 `index_status`, with the command that fixes it.
-**Worse:** two to four extra `git` calls per `index_status` and per instructions build, each with a
+**Worse:** three to five extra `git` calls per `index_status` and per instructions build, each with a
 10 s timeout (milliseconds on a normal repo). The instructions are built at connect, so a branch cut
 mid-session shows only in `index_status`. With the default of 14 days, a target that is quiet for
 two weeks while another branch on the remote moves (a feature branch, a hotfix) warns too; the
@@ -97,3 +122,24 @@ wording says "if … is retired", and `alias_stale_days = 0` turns that trigger 
   this branch changes.
 - `flake8 src` with CI's flags (`.github/workflows/ci.yml`): clean. Bare `flake8 src` (79-column
   default) is not clean on the base either; the branch adds only E501 lines, none over 120 columns.
+
+**2026-12-23, review-fix round** (Windows 11, Python 3.14.4, CPU with `CUDA_VISIBLE_DEVICES=-1`,
+`HF_HUB_OFFLINE=1`, `PYTHONUTF8` unset):
+- [x] Fixed: UTF-8 decoding (a `feature/🔐-login` remote branch killed the server at import), the
+      `<branch>` placeholder in the command, an alias set to a short name going unreported,
+      `alias_stale_days` `inf`/`nan`/fractions, git errors reported as a deleted branch, `follow`
+      and the age rule suggesting an older branch, and call sites that caught only `ValueError`.
+- `python -m pytest tests/test_b068_stale_alias_warning.py tests/test_config_drift.py
+  tests/test_index_a_commit.py -q`: **80 passed** (86.9 s).
+- The new tests on the old code: the tree of `c201c27` extracted to a temp folder, this branch's
+  test file copied over it, and that file run there: **26 failed, 23 passed**. The 26 are every new
+  test but one; the 23 are the 22 earlier tests and `test_a_target_outside_follow_needs_only_a_newer_tip`,
+  which guards behaviour that did not change.
+- `flake8 src` with CI's flags: clean.
+- MCP Inspector 2.8.0 (`--cli`, stdio), on a throwaway git-mode repo with a
+  `origin/feature/🔐-login` branch and an alias on a 30-day-old staging branch, its small index
+  built with the fake embedder and summaries off. The remote-tracking branches came from cloning a
+  scratch source repo. `tools/list --strict` exited 0 (17 tools; `index_status` keeps
+  `readOnlyHint`). `index_status` returned `isError: false` with a `⚠️ ALIAS:` line whose command is
+  `git symbolic-ref refs/code-index/target refs/remotes/origin/feature/🔐-login`.
+  `since=garbage` returned `isError: true`.

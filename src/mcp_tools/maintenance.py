@@ -361,7 +361,7 @@ def index_status(since: str = "1d", limit: int = 20) -> str:
         from index_location import alias_warnings
         try:
             warned = alias_warnings(srv._repo_root(), ref)
-        except ValueError as exc:                       # a bad [indexer] alias key
+        except Exception as exc:                        # advisory: a bad alias key, or a bug
             warned = [f"alias check skipped: {exc}"]
         lines.extend(f"⚠️ ALIAS:            {w}" for w in warned)
 

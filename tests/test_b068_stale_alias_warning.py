@@ -10,14 +10,21 @@ stays current with last cycle's branch and ``index_status`` looked fine. Now
   another branch;
 - is older than a branch matching ``[indexer] follow``.
 
+Also when the alias does not resolve because it was set as a short name. The check is
+advisory: a git or check error gives no warning and never stops the server.
+
 Every test builds a throwaway git repo; remote-tracking branches are made with
 ``git update-ref`` (no network, no clone). No model loads.
 """
 from __future__ import annotations
 
 import os
+import re
+import shlex
 import subprocess
+import sys
 import time
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -257,3 +264,198 @@ def test_index_status_has_no_alias_line_when_the_alias_is_fine(status, retired):
 def test_index_status_names_a_bad_key(status, retired):
     write_config(retired, follow=3)
     assert "⚠️ ALIAS:            alias check skipped: [indexer].follow" in status()
+
+
+# ── non-ASCII branch names ───────────────────────────────────────────────────
+# 🔐 ends in byte 0x90, which the Windows locale codec (cp1252) cannot decode.
+
+LOCKED = "feature/🔐-login"
+
+
+def test_an_emoji_rival_branch_is_named(repo):
+    commit_on(repo, LOCKED, NOW - 2 * DAY)
+    [w] = warnings(repo)
+    assert f"origin/{LOCKED}" in w and f"refs/remotes/origin/{LOCKED}" in w
+
+
+def test_an_emoji_alias_target_is_displayed_and_checked(repo):
+    commit_on(repo, LOCKED, int(time.time()) - DAY)
+    git(repo, "symbolic-ref", ALIAS, f"refs/remotes/origin/{LOCKED}")
+    assert index_location.ref_display(str(repo), ALIAS) == f"{ALIAS} (→ origin/{LOCKED})"
+    import MCPServer
+    text = MCPServer._server_instructions(str(repo))
+    assert f"(→ origin/{LOCKED})" in text and "WARNING" not in text
+
+
+def test_importing_the_server_survives_an_emoji_branch(retired):
+    commit_on(retired, LOCKED, int(time.time()) - 3600)     # the newest rival
+    env = dict(os.environ, CUDA_VISIBLE_DEVICES="-1", HF_HUB_OFFLINE="1",
+               PYTHONPATH=str(Path(config.__file__).parent))
+    env.pop("PYTHONUTF8", None)                             # it would hide the defect
+    done = subprocess.run(
+        [sys.executable, "-c",
+         "import sys, MCPServer; sys.stdout.reconfigure(encoding='utf-8'); "
+         "print(MCPServer.mcp.instructions)"],
+        cwd=retired, env=env, capture_output=True, encoding="utf-8", errors="replace",
+        stdin=subprocess.DEVNULL, timeout=300)
+    assert done.returncode == 0, done.stderr
+    assert f"origin/{LOCKED}" in done.stdout
+
+
+# ── the repoint command ──────────────────────────────────────────────────────
+
+def printed_command(warning: str) -> list[str]:
+    """The one `git symbolic-ref <alias> <ref>` command a warning prints, as argv."""
+    [command] = re.findall(r"`(git symbolic-ref [^`]+)`", warning)
+    return shlex.split(command)
+
+
+@pytest.mark.parametrize("branch, prefix, keys", [
+    pytest.param("integration/staging-2", "refs/remotes/origin/", {}, id="age"),
+    pytest.param("integration/fix(2)", "refs/remotes/origin/", {}, id="shell-characters"),
+    pytest.param("integration/staging-2", "refs/remotes/origin/",
+                 {"alias_stale_days": 0, "follow": "origin/integration/*"}, id="follow-remote"),
+    pytest.param("integration/staging-2", "refs/heads/",
+                 {"follow": "integration/*"}, id="follow-local"),
+])
+def test_the_printed_command_leaves_an_alias_that_resolves(repo, branch, prefix, keys):
+    write_config(repo, **keys)
+    commit_on(repo, branch, NOW - 2 * DAY, ref_prefix=prefix)
+    [w] = warnings(repo)
+    command = printed_command(w)
+    assert command == ["git", "symbolic-ref", ALIAS, prefix + branch]
+    git(repo, *command[1:])
+    git(repo, "rev-parse", "--verify", f"{ALIAS}^{{commit}}")
+    assert git(repo, "symbolic-ref", ALIAS) == prefix + branch
+
+
+@pytest.mark.parametrize("target, placeholder", [
+    ("refs/remotes/origin/gone", "refs/remotes/origin/<branch>"),
+    ("refs/remotes/upstream/gone", "refs/remotes/upstream/<branch>"),
+    ("refs/heads/gone", "refs/remotes/<remote>/<branch>"),
+])
+def test_a_missing_target_shows_the_full_form_of_the_command(repo, target, placeholder):
+    git(repo, "symbolic-ref", ALIAS, target)
+    [w] = warnings(repo)
+    assert "no longer exists" in w
+    assert f"`git symbolic-ref {ALIAS} {placeholder}`" in w and " <branch>" not in w
+
+
+def test_an_alias_set_to_a_short_name_does_not_resolve(repo):
+    # git accepts it (exit 0) and `origin/new` resolves on its own, but the alias doesn't.
+    commit_on(repo, "new", NOW - 1 * DAY)
+    git(repo, "symbolic-ref", ALIAS, "origin/new")
+    [w] = warnings(repo)
+    assert "does not resolve" in w and "full refname" in w and "no longer exists" not in w
+    command = printed_command(w)
+    assert command == ["git", "symbolic-ref", ALIAS, "refs/remotes/origin/new"]
+    git(repo, *command[1:])
+    git(repo, "rev-parse", "--verify", f"{ALIAS}^{{commit}}")
+
+
+@pytest.mark.parametrize("target, placeholder", [
+    ("origin/typo", "refs/remotes/origin/<branch>"),       # `origin` is a configured remote
+    ("typo", "refs/remotes/<remote>/<branch>"),
+])
+def test_a_short_name_that_names_nothing_shows_the_full_form(repo, target, placeholder):
+    git(repo, "config", "remote.origin.url", "https://example.invalid/r.git")
+    git(repo, "symbolic-ref", ALIAS, target)
+    [w] = warnings(repo)
+    assert "does not resolve" in w and f"`git symbolic-ref {ALIAS} {placeholder}`" in w
+
+
+# ── alias_stale_days ─────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")], ids=repr)
+def test_a_non_finite_alias_stale_days_is_an_error(repo, value):
+    write_config(repo, alias_stale_days=value)
+    with pytest.raises(ValueError, match="\\[indexer\\].alias_stale_days"):
+        config.alias_stale_days(str(repo))
+
+
+def test_a_fraction_of_a_day_is_honoured(repo):
+    write_config(repo, alias_stale_days=0.5)
+    commit_on(repo, "feature", NOW - 3600)
+    commit_on(repo, "integration/staging-1", NOW - DAY // 4)    # younger than half a day
+    assert warnings(repo) == []
+    commit_on(repo, "integration/staging-1", NOW - DAY)
+    [w] = warnings(repo)
+    assert "over 0.5 days" in w
+
+
+# ── git errors ───────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("failure", ["timeout", "cannot start", "exit 128"])
+def test_a_git_error_while_checking_the_target_gives_no_warning(repo, monkeypatch, failure):
+    real = subprocess.run
+
+    def failing(command, *args, **kwargs):
+        if command[1] not in ("rev-parse", "log"):
+            return real(command, *args, **kwargs)
+        if failure == "timeout":
+            raise subprocess.TimeoutExpired(command, kwargs.get("timeout"))
+        if failure == "cannot start":
+            raise FileNotFoundError("git")
+        return subprocess.CompletedProcess(command, 128, "", "fatal: something else")
+
+    monkeypatch.setattr(subprocess, "run", failing)
+    assert warnings(repo) == []
+
+
+# ── follow never points backwards ────────────────────────────────────────────
+
+@pytest.mark.parametrize("keys", [
+    pytest.param({"follow": "origin/integration/staging-*"}, id="both-triggers"),
+    pytest.param({"follow": "origin/integration/staging-*", "alias_stale_days": 0}, id="follow"),
+])
+def test_a_late_hotfix_on_an_older_branch_is_not_suggested(repo, keys):
+    write_config(repo, **keys)
+    commit_on(repo, "integration/staging-2", NOW - 30 * DAY)
+    git(repo, "symbolic-ref", ALIAS, "refs/remotes/origin/integration/staging-2")
+    commit_on(repo, "integration/staging-1", NOW - 1 * DAY)     # the hotfix
+    assert warnings(repo) == []
+
+
+def test_a_branch_with_an_equal_name_is_not_suggested(repo):
+    write_config(repo, follow="*integration/staging-*")
+    commit_on(repo, "integration/staging-1", NOW - 1 * DAY, ref_prefix="refs/heads/")
+    assert warnings(repo) == []
+
+
+def test_follow_names_the_match_that_sorts_last_with_digits_as_numbers(repo):
+    write_config(repo, alias_stale_days=0, follow="origin/integration/staging-*")
+    commit_on(repo, "integration/staging-8", NOW - 30 * DAY)
+    git(repo, "symbolic-ref", ALIAS, "refs/remotes/origin/integration/staging-8")
+    commit_on(repo, "integration/staging-7", NOW - 3600)        # latest tip, but older branch
+    commit_on(repo, "integration/staging-9", NOW - 1 * DAY)
+    commit_on(repo, "integration/staging-10", NOW - 5 * DAY)    # sorts after 9 as a number
+    [w] = warnings(repo)
+    assert printed_command(w)[-1] == "refs/remotes/origin/integration/staging-10"
+
+
+def test_a_target_outside_follow_needs_only_a_newer_tip(repo):
+    write_config(repo, alias_stale_days=0, follow="origin/a-release/*")
+    commit_on(repo, "a-release/1", NOW - 1 * DAY)     # sorts before the target's name
+    [w] = warnings(repo)
+    assert "origin/a-release/1" in w
+
+
+# ── the check never stops the server ─────────────────────────────────────────
+
+@pytest.fixture
+def broken_check(monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(index_location, "alias_warnings", boom)
+
+
+def test_an_unexpected_error_does_not_break_the_instructions(retired, broken_check):
+    import MCPServer
+    text = MCPServer._server_instructions(str(retired))
+    assert text.startswith("This code index reflects") and "WARNING" not in text
+
+
+def test_an_unexpected_error_does_not_break_index_status(status, broken_check):
+    out = status()
+    assert "⚠️ ALIAS:            alias check skipped: boom" in out
+    assert "tier3_vectors:" in out and "files with content changed since" in out
