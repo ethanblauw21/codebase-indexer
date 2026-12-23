@@ -16,7 +16,8 @@ tree-sitter>=0.21
 tree-sitter-python
 tree-sitter-typescript
 tree-sitter-javascript
-tree-sitter-c-sharp
+# 0.25.0 misses symbols and edges in file-scoped namespaces (tests/test_conformance.py)
+tree-sitter-c-sharp<0.25
 tree-sitter-cpp
 
 # Graph analytics — community detection + centrality (ADR-006)
