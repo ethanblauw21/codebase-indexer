@@ -5,13 +5,17 @@ each new ``integration/staging-<date>`` branch. When nobody re-points it, the in
 stays current with last cycle's branch and ``index_status`` looked fine. Now
 ``index_status`` and the server's instructions warn when the alias's target:
 
-- no longer exists (deleted, or pruned by a fetch);
+- does not exist here (deleted, pruned or not fetched yet);
 - has had no commit for ``alias_stale_days`` while its remote has newer commits on
   another branch;
 - is older than a branch matching ``[indexer] follow``.
 
 Also when the alias does not resolve because it was set as a short name. The check is
 advisory: a git or check error gives no warning and never stops the server.
+
+Ref names may hold characters a shell acts on. A command is printed complete only when
+its names are safe to paste; other names are shown escaped. Those names are test data:
+they go to git as arguments and are never run through a shell.
 
 Every test builds a throwaway git repo; remote-tracking branches are made with
 ``git update-ref`` (no network, no clone). No model loads.
@@ -138,8 +142,16 @@ def test_origin_head_and_other_remotes_do_not_count_as_newer_work(repo):
 def test_a_target_that_no_longer_exists_warns(repo):
     git(repo, "update-ref", "-d", "refs/remotes/origin/integration/staging-1")
     [w] = warnings(repo)
-    assert "integration/staging-1" in w and "no longer exists" in w
+    assert "integration/staging-1" in w and "does not exist here" in w
     assert f"Repoint it with `git symbolic-ref {ALIAS}" in w
+
+
+def test_a_never_fetched_branch_is_not_called_deleted(repo):
+    # The alias can name a branch that exists on the remote and was never fetched here.
+    git(repo, "symbolic-ref", ALIAS, "refs/remotes/origin/integration/staging-2")
+    [w] = warnings(repo)
+    assert "which does not exist here (deleted, pruned or not fetched yet)" in w
+    assert "no longer exists" not in w
 
 
 def test_a_newer_branch_matching_follow_warns(repo):
@@ -270,12 +282,16 @@ def test_index_status_names_a_bad_key(status, retired):
 # 🔐 ends in byte 0x90, which the Windows locale codec (cp1252) cannot decode.
 
 LOCKED = "feature/🔐-login"
+QUOTE_IT = "full refname, quoted for your shell"
 
 
 def test_an_emoji_rival_branch_is_named(repo):
+    # The name stays readable in the text; the command takes a placeholder for it.
     commit_on(repo, LOCKED, NOW - 2 * DAY)
     [w] = warnings(repo)
-    assert f"origin/{LOCKED}" in w and f"refs/remotes/origin/{LOCKED}" in w
+    assert f"origin/{LOCKED}" in w and f"refs/remotes/origin/{LOCKED}" not in w
+    assert f"`git symbolic-ref {ALIAS} refs/remotes/origin/<branch>`" in w
+    assert QUOTE_IT in w
 
 
 def test_an_emoji_alias_target_is_displayed_and_checked(repo):
@@ -312,7 +328,7 @@ def printed_command(warning: str) -> list[str]:
 
 @pytest.mark.parametrize("branch, prefix, keys", [
     pytest.param("integration/staging-2", "refs/remotes/origin/", {}, id="age"),
-    pytest.param("integration/fix(2)", "refs/remotes/origin/", {}, id="shell-characters"),
+    pytest.param("integration/Fix_2.1-rc", "refs/remotes/origin/", {}, id="every-safe-character"),
     pytest.param("integration/staging-2", "refs/remotes/origin/",
                  {"alias_stale_days": 0, "follow": "origin/integration/*"}, id="follow-remote"),
     pytest.param("integration/staging-2", "refs/heads/",
@@ -322,6 +338,8 @@ def test_the_printed_command_leaves_an_alias_that_resolves(repo, branch, prefix,
     write_config(repo, **keys)
     commit_on(repo, branch, NOW - 2 * DAY, ref_prefix=prefix)
     [w] = warnings(repo)
+    assert f"`git symbolic-ref {ALIAS} {prefix}{branch}`" in w       # unquoted, as pasted
+    assert QUOTE_IT not in w
     command = printed_command(w)
     assert command == ["git", "symbolic-ref", ALIAS, prefix + branch]
     git(repo, *command[1:])
@@ -337,8 +355,9 @@ def test_the_printed_command_leaves_an_alias_that_resolves(repo, branch, prefix,
 def test_a_missing_target_shows_the_full_form_of_the_command(repo, target, placeholder):
     git(repo, "symbolic-ref", ALIAS, target)
     [w] = warnings(repo)
-    assert "no longer exists" in w
+    assert "does not exist here" in w
     assert f"`git symbolic-ref {ALIAS} {placeholder}`" in w and " <branch>" not in w
+    assert QUOTE_IT in w
 
 
 def test_an_alias_set_to_a_short_name_does_not_resolve(repo):
@@ -346,7 +365,7 @@ def test_an_alias_set_to_a_short_name_does_not_resolve(repo):
     commit_on(repo, "new", NOW - 1 * DAY)
     git(repo, "symbolic-ref", ALIAS, "origin/new")
     [w] = warnings(repo)
-    assert "does not resolve" in w and "full refname" in w and "no longer exists" not in w
+    assert "does not resolve" in w and "full refname" in w and "does not exist here" not in w
     command = printed_command(w)
     assert command == ["git", "symbolic-ref", ALIAS, "refs/remotes/origin/new"]
     git(repo, *command[1:])
@@ -438,6 +457,183 @@ def test_a_target_outside_follow_needs_only_a_newer_tip(repo):
     commit_on(repo, "a-release/1", NOW - 1 * DAY)     # sorts before the target's name
     [w] = warnings(repo)
     assert "origin/a-release/1" in w
+
+
+# ── names a shell could act on ───────────────────────────────────────────────
+
+def packed_ref(repo, full: str, sha: str):
+    """``full`` at ``sha``, written into packed-refs: git on Windows can't make a loose ref
+    file for ``"``, ``|``, ``<`` or ``>``. Returns a function that takes it out again."""
+    path = repo / ".git" / "packed-refs"
+    before = path.read_bytes() if path.exists() else b""
+    path.write_bytes(before + f"{sha} {full}\n".encode())
+    return lambda: path.write_bytes(before)
+
+
+def make_rival(repo, branch: str):
+    """A branch on origin newer than the alias's target; returns how to delete it."""
+    full = f"refs/remotes/origin/{branch}"
+    if any(char in branch for char in '"|<>'):
+        sha = commit_on(repo, "scratch", NOW - 2 * DAY, ref_prefix="refs/scratch/")
+        return packed_ref(repo, full, sha)
+    commit_on(repo, branch, NOW - 2 * DAY)
+    return lambda: git(repo, "update-ref", "-d", full)
+
+
+@pytest.mark.parametrize("name, shown", [
+    pytest.param("x’;Set-Content(‘pwned.txt’)(1);’",
+                 r"x\u2019\u003BSet-Content\u0028\u2018pwned.txt\u2019\u0029\u00281\u0029"
+                 r"\u003B\u2019", id="curly-single-quotes"),
+    pytest.param("say-“hi”", r"say-\u201Chi\u201D", id="curly-double-quotes"),
+    pytest.param("it's", r"it\u0027s", id="single-quote"),
+    pytest.param('a"b', r"a\u0022b", id="double-quote"),
+    pytest.param("a|b", r"a\u007Cb", id="pipe"),
+    pytest.param("a<b>c", r"a\u003Cb\u003Ec", id="angle-brackets"),
+    pytest.param("a$HOME", r"a\u0024HOME", id="dollar"),
+    pytest.param("a`id`", r"a\u0060id\u0060", id="backtick"),
+    pytest.param("a;b", r"a\u003Bb", id="semicolon"),
+    pytest.param("a&b", r"a\u0026b", id="ampersand"),
+    pytest.param("fix(2)", r"fix\u00282\u0029", id="parentheses"),
+    pytest.param("%PATH%", r"\u0025PATH\u0025", id="percent"),
+    pytest.param("a\u00a0b\u3000c", r"a\u00A0b\u3000c", id="spaces-like"),
+    pytest.param("a\u0085b", r"a\u0085b", id="control"),
+    pytest.param("a\u202eb\u2014c", r"a\u202Eb\u2014c", id="bidi-and-dash"),
+    pytest.param("a\U000e0041b", r"a\U000E0041b", id="format-outside-the-bmp"),
+    pytest.param("🔐-login", "🔐-login", id="emoji"),
+    pytest.param("café-2", "café-2", id="non-ascii-letter"),
+])
+def test_an_unsafe_name_is_shown_escaped_and_never_put_in_a_command(repo, name, shown):
+    branch, full = f"feature/{name}", f"refs/remotes/origin/feature/{name}"
+
+    def check(warning):
+        assert f"origin/feature/{shown}" in warning
+        assert f"`git symbolic-ref {ALIAS} refs/remotes/origin/<branch>`" in warning
+        assert QUOTE_IT in warning and warning.count("git symbolic-ref") == 1
+        assert full not in warning and (name == shown or name not in warning)
+        assert not [c for c in name if not c.isascii() and c not in shown and c in warning]
+
+    delete = make_rival(repo, branch)                       # a newer branch to suggest
+    [w] = warnings(repo)
+    check(w)
+    git(repo, "symbolic-ref", ALIAS, f"origin/{branch}")    # its short name: git can expand it
+    [w] = warnings(repo)
+    assert "does not resolve" in w
+    check(w)
+    git(repo, "symbolic-ref", ALIAS, full)                  # the alias's own branch, gone
+    delete()
+    [w] = warnings(repo)
+    assert "does not exist here" in w
+    check(w)
+
+
+def test_an_unsafe_target_is_shown_escaped_and_a_safe_rival_still_gets_the_command(repo):
+    commit_on(repo, "feature/a&b", NOW - 30 * DAY)
+    git(repo, "symbolic-ref", ALIAS, "refs/remotes/origin/feature/a&b")
+    commit_on(repo, "integration/staging-2", NOW - 2 * DAY)
+    [w] = warnings(repo)
+    assert r"points to origin/feature/a\u0026b, which has had no commit since" in w
+    assert r"if origin/feature/a\u0026b is retired" in w and "a&b" not in w
+    assert f"`git symbolic-ref {ALIAS} refs/remotes/origin/integration/staging-2`" in w
+
+
+def test_an_unsafe_follow_match_is_shown_escaped(repo):
+    write_config(repo, alias_stale_days=0, follow="origin/feature/*")
+    commit_on(repo, "feature/a&b", NOW - 2 * DAY)
+    [w] = warnings(repo)
+    assert r"but origin/feature/a\u0026b matches" in w and "a&b" not in w
+    assert f"`git symbolic-ref {ALIAS} refs/remotes/origin/<branch>`" in w and QUOTE_IT in w
+
+
+def test_an_unsafe_local_follow_match_gets_the_local_placeholder(repo):
+    write_config(repo, follow="staging-*")
+    commit_on(repo, "staging-2&x", NOW - 2 * DAY, ref_prefix="refs/heads/")
+    [w] = warnings(repo)
+    assert r"but staging-2\u0026x matches" in w and "staging-2&x" not in w
+    assert f"`git symbolic-ref {ALIAS} refs/heads/<branch>`" in w and QUOTE_IT in w
+
+
+@pytest.mark.parametrize("target, rival_prefix, blank", [
+    pytest.param("refs/remotes/origin/integration/staging-1", "refs/remotes/origin/",
+                 "refs/remotes/<remote>/<branch>", id="remote-rival"),
+    pytest.param("refs/remotes/origin/integration/staging-1", "refs/heads/",
+                 "refs/heads/<branch>", id="local-rival"),
+    pytest.param("refs/remotes/origin/gone", None, "refs/remotes/<remote>/<branch>",
+                 id="missing-target"),
+    pytest.param("origin/integration/staging-1", None, "refs/remotes/<remote>/<branch>",
+                 id="short-name"),
+    pytest.param("origin/typo", None, "refs/remotes/<remote>/<branch>", id="short-typo"),
+])
+def test_an_unsafe_alias_gets_a_command_of_placeholders_only(repo, target, rival_prefix, blank):
+    alias = "refs/code-index/a$(id)"
+    git(repo, "config", "remote.origin.url", "https://example.invalid/r.git")
+    git(repo, "symbolic-ref", alias, target)
+    if rival_prefix:
+        write_config(repo, follow="*integration/staging-*")
+        commit_on(repo, "integration/staging-2", NOW - 2 * DAY, ref_prefix=rival_prefix)
+    found = warnings(repo, alias)
+    assert found
+    for w in found:
+        assert r"alias refs/code-index/a\u0024\u0028id\u0029 " in w and "a$(id)" not in w
+        assert f"`git symbolic-ref <alias> {blank}`" in w and QUOTE_IT in w
+
+
+@pytest.mark.parametrize("target, rival", [
+    pytest.param("refs/remotes/or$gin/main", "main-2", id="rival"),
+    pytest.param("refs/remotes/or$gin/gone", None, id="missing-target"),
+    pytest.param("or$gin/typo", None, id="short-typo"),
+])
+def test_an_unsafe_remote_name_is_left_out_of_the_command(repo, target, rival):
+    git(repo, "config", "remote.or$gin.url", "https://example.invalid/r.git")
+    commit_on(repo, "main", NOW - 30 * DAY, ref_prefix="refs/remotes/or$gin/")
+    git(repo, "symbolic-ref", ALIAS, target)
+    if rival:
+        commit_on(repo, rival, NOW - 2 * DAY, ref_prefix="refs/remotes/or$gin/")
+    [w] = warnings(repo)
+    assert f"`git symbolic-ref {ALIAS} refs/remotes/<remote>/<branch>`" in w
+    assert QUOTE_IT in w and "or$gin" not in w and r"or\u0024gin/" in w
+
+
+# ── names are read whole ─────────────────────────────────────────────────────
+# str.splitlines ends a line at U+0085 and U+2028, and str.strip drops a U+0085.
+
+CUT_NAMES = [
+    pytest.param("a\u0085b", r"a\u0085b", id="u0085"),
+    pytest.param("a\u2028b", r"a\u2028b", id="u2028"),
+    pytest.param("end\u0085", r"end\u0085", id="ends-in-u0085"),
+]
+
+
+@pytest.mark.parametrize("name, shown", CUT_NAMES)
+def test_a_rival_name_is_not_cut(repo, name, shown):
+    commit_on(repo, f"feature/{name}", NOW - 2 * DAY)
+    [w] = warnings(repo)
+    assert f"while origin/feature/{shown} has commits from" in w
+
+
+@pytest.mark.parametrize("name, shown", CUT_NAMES)
+def test_a_target_name_is_not_cut(repo, name, shown):
+    commit_on(repo, f"feature/{name}", NOW - 30 * DAY)
+    git(repo, "symbolic-ref", ALIAS, f"refs/remotes/origin/feature/{name}")
+    commit_on(repo, "integration/staging-2", NOW - 2 * DAY)
+    [w] = warnings(repo)
+    assert f"points to origin/feature/{shown}, which has had no commit since" in w
+
+
+# ── what a follow glob picks up ──────────────────────────────────────────────
+
+@pytest.mark.parametrize("pattern, suggested", [
+    ("origin/integration/staging-????-??-??", "staging-2026-12-01"),
+    ("origin/integration/staging-*", "staging-2026-12-01-99"),     # a bot's suffixed branch
+])
+def test_question_marks_in_follow_leave_out_a_suffixed_branch(repo, pattern, suggested):
+    write_config(repo, alias_stale_days=0, follow=pattern)
+    commit_on(repo, "integration/staging-2026-11-15", NOW - 30 * DAY)
+    git(repo, "symbolic-ref", ALIAS, "refs/remotes/origin/integration/staging-2026-11-15")
+    commit_on(repo, "integration/staging-2026-12-01", NOW - 5 * DAY)
+    commit_on(repo, "integration/staging-2026-12-01-99", NOW - 1 * DAY)
+    [w] = warnings(repo)
+    assert f"but origin/integration/{suggested} matches" in w
+    assert printed_command(w)[-1] == f"refs/remotes/origin/integration/{suggested}"
 
 
 # ── the check never stops the server ─────────────────────────────────────────

@@ -41,20 +41,36 @@ names the alias's target, so nothing looks wrong.
   as before). When the target does not match `follow`, only the newer-tip rule applies. Of several
   matches, the warning names the one that sorts last, not the one with the latest tip.
   **Limit:** a series whose names do not sort in time order may get no `follow` warning.
+  **Limit:** a loose glob also matches suffixed branches. `staging-*` can pick a bot's
+  `staging-2026-12-01-99`, which sorts after `staging-2026-12-01`; `staging-????-??-??` matches
+  only the dated names.
 - **An alias that does not resolve warns.** The check resolves the alias itself, not only its
-  target's text. If the target is a full refname, the branch was deleted or pruned: the warning says
-  it no longer exists. If not, the alias was set as a short name (git accepts `git symbolic-ref
-  <alias> origin/new` with exit 0, but the alias then resolves to nothing): the warning says the
-  alias does not resolve and that the full refname is needed. Either way the index stays on the last
-  commit it read. B-068's two triggers do not name this case, but the task's objective does ("a
-  branch that no longer exists").
-- **The command is complete.** It reads `git symbolic-ref <alias> <full refname>`
-  (`refs/remotes/…`, or `refs/heads/…` for a local `follow` match) and can be pasted; a name with
-  characters a shell acts on is quoted. With no branch to name it shows
-  `refs/remotes/<remote>/<branch>`, with the remote filled in when the target gives one.
+  target's text. If the target is a full refname, the warning says the branch does not exist here
+  (deleted, pruned or not fetched yet): the check never fetches, so it can't tell which. If not, the
+  alias was set as a short name (git accepts `git symbolic-ref <alias> origin/new` with exit 0, but
+  the alias then resolves to nothing): the warning says the alias does not resolve and that the full
+  refname is needed. Either way the index stays on the last commit it read. B-068's two triggers do
+  not name this case, but the task's objective does (a missing branch).
+- **A command is complete only when it is safe to paste.** Git allows `'`, `$`, `;`, `&`, `(` and
+  curly quotes in ref names, and no one quoting is right for Git Bash, PowerShell and cmd.exe alike.
+  So there is no quoting: `git symbolic-ref <alias> <full refname>` (`refs/remotes/…`, or
+  `refs/heads/…` for a local `follow` match) is printed, unquoted, only when the alias and the
+  refname both match `[A-Za-z0-9][A-Za-z0-9._/-]*` as a whole. Otherwise, and when there is no
+  branch to name, the command holds a placeholder, `refs/remotes/<remote>/<branch>` (or
+  `refs/heads/<branch>` for a local match), and the warning asks for the branch's full refname,
+  quoted for the user's shell. The remote is filled in when it is known and passes the same test.
+  When the alias fails, every part is a placeholder, so nothing real follows `<alias>`, which a
+  shell reads as a redirect.
+- **Names in the text are escaped.** Every alias, target and rival name in the warning keeps its
+  ASCII letters, digits and `._/-`, and its non-ASCII letters, marks, numbers and other symbols (so
+  an emoji stays readable). Every other character (quotes, dashes, spaces, controls, format and bidi
+  characters) is written `\uXXXX` or `\UXXXXXXXX`; git forbids a backslash in names, so that is
+  unambiguous. Comparisons and git calls use the names as git has them, and git's output is split
+  on `\n` only, so a name holding U+0085 or U+2028 is read whole. This covers the warning only:
+  `ref_display`'s `(→ <target>)` still shows the target as git has it.
 - **Git errors give no warning.** A timeout, a git that fails to start, or an unexpected exit code
-  is silence. "No longer exists" and "does not resolve" need git's positive answer that the ref is
-  missing (`git rev-parse --verify --quiet` exiting 1).
+  is silence. "Does not exist here" and "does not resolve" need git's positive answer that the ref
+  is missing (`git rev-parse --verify --quiet` exiting 1).
 - **Config.** Two new `[indexer]` keys, shipped in `indexer.toml` with the code defaults
   (`tests/test_config_drift.py`): `alias_stale_days = 14` (`0` or less turns trigger 1 off;
   fractions count, so `0.5` is half a day; `inf`, `-inf` and `nan` are refused) and `follow = ""`
@@ -86,7 +102,7 @@ Each gives no warning:
 ## Consequences
 
 **Better:** a session on a retired staging alias sees the warning in its first instructions and in
-`index_status`, with the command that fixes it.
+`index_status`, with the command that fixes it (with a placeholder where a name is unsafe to paste).
 **Worse:** three to five extra `git` calls per `index_status` and per instructions build, each with a
 10 s timeout (milliseconds on a normal repo). The instructions are built at connect, so a branch cut
 mid-session shows only in `index_status`. With the default of 14 days, a target that is quiet for
@@ -142,4 +158,29 @@ wording says "if … is retired", and `alias_stale_days = 0` turns that trigger 
   scratch source repo. `tools/list --strict` exited 0 (17 tools; `index_status` keeps
   `readOnlyHint`). `index_status` returned `isError: false` with a `⚠️ ALIAS:` line whose command is
   `git symbolic-ref refs/code-index/target refs/remotes/origin/feature/🔐-login`.
+  `since=garbage` returned `isError: true`.
+
+**2026-12-23, review-fix round 2** (same machine and environment):
+- [x] Fixed: (1) `shlex.quote` quoting was wrong for PowerShell and cmd.exe (a curly quote ends a
+      PowerShell string), replaced by the allowlist, placeholders and escaped names; (2)
+      `str.splitlines` and `.strip()` cut names holding U+0085 or U+2028; (3) a branch never
+      fetched here was reported as deleted; (4) `indexer.toml` now warns that `staging-*` can pick a
+      suffixed branch.
+- `python -m pytest tests/test_b068_stale_alias_warning.py tests/test_config_drift.py
+  tests/test_index_a_commit.py -q`: **118 passed** (260 s).
+- The new test file on b553d0e's `src/` (that tree extracted to a temp folder, this test file
+  copied over it): **41 failed, 46 passed**. Fix 1: 30 (the 18
+  `test_an_unsafe_name_is_shown_escaped_…` cases, the unsafe target, follow, local, alias (5) and
+  remote (3) tests, and the emoji rival). Fix 2: 6 (`test_a_rival_name_is_not_cut`,
+  `test_a_target_name_is_not_cut`). Fix 3: 5 (`test_a_never_fetched_branch_is_not_called_deleted`,
+  `test_a_target_that_no_longer_exists_warns` and the three missing-target cases). The two fix 4
+  glob tests pass there: they confirm existing behaviour.
+- The fix 2 tests also expect escaped names, so fix 2 alone was checked: on a copy of the new
+  `src/` with only `splitlines()` and `.strip()` put back, **7 failed, 80 passed** (the six above and
+  the `control` unsafe-name case).
+- `flake8 src` with CI's flags: clean.
+- MCP Inspector 2.8.0 (`--cli`, stdio), on a throwaway git-mode repo with no index built and a rival
+  branch `origin/feature/x’;Set-Content(‘pwned.txt’)(1);’`. `tools/list --strict` exited 0 (17 tools;
+  `index_status` keeps `readOnlyHint`). `index_status` returned `isError: false` with a `⚠️ ALIAS:`
+  line showing the name as `\u`-escapes and the command with `refs/remotes/origin/<branch>`.
   `since=garbage` returned `isError: true`.

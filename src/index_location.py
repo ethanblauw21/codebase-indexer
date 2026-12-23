@@ -15,21 +15,25 @@ ADR-064: a shared server binds a repo root per call (``config.bind_root``). Then
 answer is resolved from that root, cached per root, and **absolute**: it does not
 depend on the process's working directory, which the shared server never changes.
 
-A leaf module: ``os``, ``subprocess`` and ``config`` (plus ``fnmatch``, ``re``, ``shlex``
-and ``time``).
+A leaf module: ``os``, ``subprocess`` and ``config`` (plus ``fnmatch``, ``re``, ``time``
+and ``unicodedata``).
 """
 from __future__ import annotations
 
 import fnmatch
 import os
 import re
-import shlex
 import subprocess
 import time
+import unicodedata
 
 import config
 
 GIT_INDEX_DIRNAME = "code-index"
+
+# A name that matches this whole (fullmatch) can be pasted unquoted into Git Bash,
+# PowerShell or cmd.exe. Any other name is never printed as part of a command (B-068).
+_PASTEABLE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
 
 _cached: str | None = None
 _cached_by_root: dict[str, str] = {}      # ADR-064: one answer per bound repo root
@@ -76,7 +80,9 @@ def ref_display(repo_path: str, ref: str) -> str:
 
 
 def _git(repo_path: str, *args: str) -> tuple[int, list[str]] | None:
-    """``git <args>``'s exit code and output lines, or None when git times out or can't start."""
+    """``git <args>``'s exit code and non-empty output lines, or None when git times out or
+    can't start. Only ``\\n`` ends a line: a ref name may hold U+0085 or U+2028, which
+    ``str.splitlines`` would cut at."""
     try:
         out = subprocess.run(
             ["git", *args], cwd=repo_path, capture_output=True, encoding="utf-8",
@@ -84,7 +90,7 @@ def _git(repo_path: str, *args: str) -> tuple[int, list[str]] | None:
         )
     except (OSError, subprocess.SubprocessError):
         return None
-    return out.returncode, out.stdout.splitlines()
+    return out.returncode, [line for line in out.stdout.split("\n") if line]
 
 
 def _git_lines(repo_path: str, *args: str) -> list[str] | None:
@@ -135,30 +141,67 @@ def _series_key(full: str) -> list:
     return [int(part) if i % 2 else part for i, part in enumerate(re.split(r"([0-9]+)", name))]
 
 
-def _shell_word(word: str) -> str:
-    """``word``, quoted only if a shell would act on it (git allows ``(``, ``&``, ``$`` in names)."""
-    return shlex.quote(word) if re.search(r"""[$&;|<>(){}'"`,]""", word) else word
+def _shown(name: str) -> str:
+    """``name`` for the warning's text. ASCII outside ``_PASTEABLE``'s characters, and any
+    non-ASCII character that is not a letter, mark, number or other symbol (curly quotes,
+    dashes, spaces, controls, format and bidi characters), is written ``\\uXXXX`` or
+    ``\\UXXXXXXXX``. Git forbids a backslash in names, so the escape is unambiguous."""
+    def one(char: str) -> str:
+        if char.isascii():
+            keep = char.isalnum() or char in "._/-"
+        else:
+            category = unicodedata.category(char)
+            keep = category[0] in "LMN" or category == "So"
+        if keep:
+            return char
+        return f"\\u{ord(char):04X}" if ord(char) <= 0xFFFF else f"\\U{ord(char):08X}"
+
+    return "".join(map(one, name))
+
+
+def _repoint_command(ref: str, full: str | None = None, remote: str | None = None) -> str:
+    """The ``git symbolic-ref`` command that re-points ``ref``, in backticks.
+
+    It is complete only when ``ref`` and ``full`` are both ``_PASTEABLE``. Otherwise the
+    names that are not filled in are placeholders, followed by the advice to quote the
+    real ones. ``full`` is the branch to re-point to, when there is one; ``remote`` is
+    the remote to show when there is none.
+    """
+    if full and full.startswith("refs/remotes/"):
+        remote = full.split("/")[2]
+    safe_ref = bool(_PASTEABLE.fullmatch(ref))
+    if safe_ref and full and _PASTEABLE.fullmatch(full):
+        return f"`git symbolic-ref {ref} {full}`"
+    if full and full.startswith("refs/heads/"):
+        blank = "refs/heads/<branch>"
+    else:
+        # After `<alias>` nothing real is printed: it could be read as a redirect.
+        known = safe_ref and remote and _PASTEABLE.fullmatch(remote)
+        blank = f"refs/remotes/{remote if known else '<remote>'}/<branch>"
+    ask = "the branch's full refname" if safe_ref else "the alias and the branch's full refname"
+    return (f"`git symbolic-ref {ref if safe_ref else '<alias>'} {blank}` "
+            f"(put in {ask}, quoted for your shell)")
 
 
 def _unresolved(repo_path: str, ref: str, target: str) -> str:
     """The warning for an alias that git says does not resolve."""
     stays = "the index stays on the last commit it read"
     if target.startswith("refs/"):
-        remote = target.split("/")[2] if target.startswith("refs/remotes/") else "<remote>"
-        return (f"alias {ref} points to {_short_name(target)}, which no longer exists (deleted or "
-                f"pruned); {stays}. Repoint it with "
-                f"`git symbolic-ref {_shell_word(ref)} refs/remotes/{remote}/<branch>`.")
+        remote = target.split("/")[2] if target.startswith("refs/remotes/") else None
+        return (f"alias {_shown(ref)} points to {_shown(_short_name(target))}, which does not "
+                f"exist here (deleted, pruned or not fetched yet); {stays}. Repoint it with "
+                f"{_repoint_command(ref, remote=remote)}.")
     # A short name such as origin/new: git stored it, but only resolves full refnames there.
     full = _git_lines(repo_path, "rev-parse", "--verify", "--quiet", "--symbolic-full-name", target)
     if full and full[0].startswith("refs/"):
-        to = _shell_word(full[0])
+        command = _repoint_command(ref, full[0])
     else:
         remotes = _git_lines(repo_path, "remote") or []
-        remote = next((r for r in remotes if target.startswith(f"{r}/")), "<remote>")
-        to = f"refs/remotes/{remote}/<branch>"
-    return (f"alias {ref} does not resolve: its target is {target}, which is not a full refname, "
-            f"and symbolic-ref needs the full refname; {stays}. Repoint it with "
-            f"`git symbolic-ref {_shell_word(ref)} {to}`.")
+        remote = next((r for r in remotes if target.startswith(f"{r}/")), None)
+        command = _repoint_command(ref, remote=remote)
+    return (f"alias {_shown(ref)} does not resolve: its target is {_shown(target)}, which is not "
+            f"a full refname, and symbolic-ref needs the full refname; {stays}. Repoint it with "
+            f"{command}.")
 
 
 def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> list[str]:
@@ -167,8 +210,8 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
     Only an alias (a symbolic ref, such as GanttWebApp's ``refs/code-index/target``) is
     checked; a plain ref, ``HEAD`` and ``<remote>/HEAD`` get ``[]``. It warns when:
 
-    - the alias does not resolve: its target was deleted or pruned, or was set as a short
-      name (``origin/new``) instead of a full refname;
+    - the alias does not resolve: its target does not exist here (deleted, pruned or not
+      fetched yet), or was set as a short name (``origin/new``) instead of a full refname;
     - the target's newest commit is over ``[indexer] alias_stale_days`` days old while
       another branch on the same remote has a newer commit (remote-tracking targets only);
     - a branch matching ``[indexer] follow`` has a newer commit than the target.
@@ -177,15 +220,16 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
     ``follow``, a matching branch is only suggested if its name also sorts after the
     target's (``_series_key``), so a late hotfix on an old branch is not a way back.
     It never fetches and never re-points the alias. Anything git can't answer gives no
-    warning.
+    warning. Names in the text go through ``_shown`` and a command is complete only when
+    its names are safe to paste; comparisons and git calls use the names as git has them.
     """
     if ref.rsplit("/", 1)[-1] == "HEAD":
         return []                                   # HEAD, <remote>/HEAD: git moves them
     sym = _git_lines(repo_path, "symbolic-ref", "-q", ref)
-    if not sym or not sym[0].strip():
+    if not sym:
         return []                                   # not an alias, or git can't say
-    target = sym[0].strip()
-    short = _short_name(target)
+    target = sym[0]                                 # as is: strip() would eat a U+0085
+    short = _shown(_short_name(target))
 
     # The alias itself, not its target's text: a short-name target resolves, the alias doesn't.
     found = _git(repo_path, "rev-parse", "--verify", "--quiet", ref)
@@ -212,7 +256,7 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
         return series is not None and follows(full) and _series_key(full) <= series
 
     def repoint(full: str) -> str:
-        return f"repoint it with `git symbolic-ref {_shell_word(ref)} {_shell_word(full)}`"
+        return f"repoint it with {_repoint_command(ref, full)}"
 
     if days > 0 and target.startswith("refs/remotes/") and now - tip_at > days * 86400:
         remote = target.split("/")[2]
@@ -222,9 +266,9 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
             full, at = max(others, key=lambda t: t[1])
             shown = int(days) if days == int(days) else days
             warnings.append(
-                f"alias {ref} points to {short}, which has had no commit since "
-                f"{_day(tip_at)} (over {shown} days), while {_short_name(full)} has commits from "
-                f"{_day(at)}; if {short} is retired, {repoint(full)}.")
+                f"alias {_shown(ref)} points to {short}, which has had no commit since "
+                f"{_day(tip_at)} (over {shown} days), while {_shown(_short_name(full))} has "
+                f"commits from {_day(at)}; if {short} is retired, {repoint(full)}.")
 
     if pattern:
         matches = [(full, at) for full, at in
@@ -233,7 +277,7 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
         if matches:
             full, at = max(matches, key=lambda t: (_series_key(t[0]), t[1], t[0]))
             warnings.append(
-                f"alias {ref} points to {short}, but {_short_name(full)} matches "
+                f"alias {_shown(ref)} points to {short}, but {_shown(_short_name(full))} matches "
                 f"[indexer].follow = {pattern!r} and has newer commits ({_day(at)}); "
                 f"if that is the current branch, {repoint(full)}.")
     return warnings
