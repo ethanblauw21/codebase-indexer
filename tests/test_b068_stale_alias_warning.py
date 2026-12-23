@@ -7,7 +7,7 @@ stays current with last cycle's branch and ``index_status`` looked fine. Now
 
 - does not exist here (deleted, pruned or not fetched yet);
 - has had no commit for ``alias_stale_days`` while its remote has newer commits on
-  another branch;
+  another branch (off by default);
 - is older than a branch matching ``[indexer] follow``.
 
 Also when the alias does not resolve because it was set as a short name. The check is
@@ -66,8 +66,13 @@ def commit_on(repo, branch: str, when: int, *, ref_prefix: str = "refs/remotes/o
 
 
 def write_config(repo, **indexer_keys) -> None:
+    """The age check is off by default; these tests turn it on at 14 days unless they pass a value
+    (``None`` leaves the key out)."""
+    indexer_keys.setdefault("alias_stale_days", 14)
     lines = ["[indexer]", f'source = "git:{ALIAS}"']
     for key, value in indexer_keys.items():
+        if value is None:
+            continue
         lines.append(f"{key} = {value!r}".replace("'", '"'))
     (repo / "indexer.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
     config.reset_config_cache()
@@ -108,6 +113,14 @@ def test_an_old_target_warns_when_the_remote_has_newer_commits_elsewhere(repo):
     [w] = warnings(repo)
     assert "integration/staging-1" in w and "origin/integration/staging-2" in w
     assert "over 14 days" in w and f"git symbolic-ref {ALIAS}" in w
+
+
+def test_the_age_check_is_off_by_default(repo):
+    commit_on(repo, "integration/staging-2", NOW - 2 * DAY)
+    assert len(warnings(repo)) == 1
+    write_config(repo, alias_stale_days=None)
+    assert "alias_stale_days" not in (repo / "indexer.toml").read_text(encoding="utf-8")
+    assert warnings(repo) == []
 
 
 def test_an_old_target_alone_on_its_remote_gives_no_warning(repo):

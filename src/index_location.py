@@ -213,7 +213,8 @@ def alias_warnings(repo_path: str, ref: str, *, now: float | None = None) -> lis
     - the alias does not resolve: its target does not exist here (deleted, pruned or not
       fetched yet), or was set as a short name (``origin/new``) instead of a full refname;
     - the target's newest commit is over ``[indexer] alias_stale_days`` days old while
-      another branch on the same remote has a newer commit (remote-tracking targets only);
+      another branch on the same remote has a newer commit (remote-tracking targets only;
+      off by default);
     - a branch matching ``[indexer] follow`` has a newer commit than the target.
 
     "Newer" compares the branch tips' committer dates. When the target itself matches

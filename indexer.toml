@@ -29,7 +29,8 @@ ref_poll_s = 60.0
 # full refname), index_status and the server's instructions warn if the alias does not
 # resolve (its branch does not exist here, or it was set as a short name), if its newest
 # commit is more than alias_stale_days old while another branch on the same remote has newer
-# commits (fractions count; 0 or less turns that off; inf and nan are refused), or if a branch
+# commits (off by default; set a number of days to turn it on, fractions count; 0 or less
+# is off; inf and nan are refused), or if a branch
 # matching `follow` (a glob over branch names, e.g. "origin/integration/staging-*"; ""
 # turns it off) has newer commits. When the alias's own branch matches `follow`, only a
 # name that sorts after it (digit runs as numbers) is suggested. They only warn: the
@@ -37,7 +38,7 @@ ref_poll_s = 60.0
 # Of several matches the one that sorts last is suggested, so "staging-*" can pick a
 # bot's suffixed branch such as staging-2026-12-01-99 over staging-2026-12-01;
 # "staging-????-??-??" matches only the dated branches and avoids that.
-alias_stale_days = 14
+alias_stale_days = 0
 follow = ""
 
 # ADR-038 (B-053): a linked git worktree (`git worktree add`) is refused as an index

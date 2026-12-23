@@ -26,7 +26,7 @@ names the alias's target, so nothing looks wrong.
   `ref_display`), so a branch name outside the Windows locale codec cannot crash the server.
 - **Only an alias is checked.** If `git symbolic-ref -q <ref>` fails, `<ref>` is a plain branch
   or ref and the check returns nothing.
-- **Trigger 1, B-068's age rule.** The target is a remote-tracking branch (`refs/remotes/<remote>/…`),
+- **Trigger 1, B-068's age rule, off until a repo sets `alias_stale_days`.** The target is a remote-tracking branch (`refs/remotes/<remote>/…`),
   its tip commit is more than `[indexer] alias_stale_days` days old (committer date), and another
   branch on the **same remote** has a newer tip. The warning names that branch and its date.
 - **Trigger 2, B-068's pattern rule.** `[indexer] follow` is a glob matched (case-sensitive
@@ -72,7 +72,7 @@ names the alias's target, so nothing looks wrong.
   is silence. "Does not exist here" and "does not resolve" need git's positive answer that the ref
   is missing (`git rev-parse --verify --quiet` exiting 1).
 - **Config.** Two new `[indexer]` keys, shipped in `indexer.toml` with the code defaults
-  (`tests/test_config_drift.py`): `alias_stale_days = 14` (`0` or less turns trigger 1 off;
+  (`tests/test_config_drift.py`): `alias_stale_days = 0` (trigger 1 is off at `0` or less;
   fractions count, so `0.5` is half a day; `inf`, `-inf` and `nan` are refused) and `follow = ""`
   (off). B-068 wrote the pattern key as `[index] follow`; it lives under `[indexer]` beside
   `source` and `ref_poll_s`. A wrong type or a non-finite number raises `ValueError`.
@@ -105,13 +105,14 @@ Each gives no warning:
 `index_status`, with the command that fixes it (with a placeholder where a name is unsafe to paste).
 **Worse:** three to five extra `git` calls per `index_status` and per instructions build, each with a
 10 s timeout (milliseconds on a normal repo). The instructions are built at connect, so a branch cut
-mid-session shows only in `index_status`. With the default of 14 days, a target that is quiet for
+mid-session shows only in `index_status`. With `alias_stale_days` set to, say, 14, a target that is quiet for
 two weeks while another branch on the remote moves (a feature branch, a hotfix) warns too; the
-wording says "if … is retired", and `alias_stale_days = 0` turns that trigger off.
+wording says "if … is retired". That is why the trigger is off by default (2026-12-23). With it off
+and no `follow` set, a retired branch that still exists here gives no warning.
 
 ### Open for review
 
-- The default `alias_stale_days = 14`. The quietest choice is `0` (off until a repo opts in).
+- Whether trigger 1 should be on by default, and at how many days.
 - Whether trigger 1 should consider only branches that look like the target (same prefix), which
   `follow` already does when set.
 

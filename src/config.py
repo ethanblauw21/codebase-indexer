@@ -320,14 +320,14 @@ def index_ref_poll_s(start_dir: str | None = None) -> float:
                           .get("ref_poll_s", DEFAULT_REF_POLL_S)))
 
 
-DEFAULT_ALIAS_STALE_DAYS = 14
+DEFAULT_ALIAS_STALE_DAYS = 0
 DEFAULT_FOLLOW = ""
 
 
 def alias_stale_days(start_dir: str | None = None) -> float:
     """``[indexer] alias_stale_days``: warn when a git-mode alias's target has had no commit
     for this many days while its remote has newer commits on another branch (B-068).
-    A fraction counts (0.5 is half a day); 0 or less turns that check off."""
+    A fraction counts (0.5 is half a day); 0 or less (the default) turns that check off."""
     value = load_indexer_config(start_dir).get("indexer", {}).get(
         "alias_stale_days", DEFAULT_ALIAS_STALE_DAYS)
     if (isinstance(value, bool) or not isinstance(value, (int, float))
