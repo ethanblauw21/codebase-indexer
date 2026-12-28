@@ -114,6 +114,7 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-078](#b-078) | A first install is heavy for "pick the right files": about 6 GB of models plus CUDA torch, and the summarizer is on by default | PR-agent install feedback, 2026-11-12 | S (doc + existing numbers) → M (if it needs a new measurement) | **done** (#105) |
 | [B-079](#b-079) | `accelerate` is undeclared, so a fresh install's summarizer never loads, and the run blames a full GPU and a chunking disagreement | fresh install on a second PC, relayed by the conductor session, 2026-11-12 | S | **done** (#104, ADR-058) |
 | [B-080](#b-080) | One shared local HTTP server for the indexer, instead of one stdio copy per Claude session (4 copies held 2.7 GB on 2026-12-14) | @edb via the conductor, g-20261214-4 measurement, 2026-12-14 | L | promoted → [ADR-064](adr/ADR-064-shared-http-server.md) |
+| [B-083](#b-083) | Blast radius can't be trusted on the commit under review: a symbol the index lacks gets the anchor's importers listed as its dependents | @edb via the conductor, g-20261228-23, 2026-12-28 | M | promoted → [ADR-067](adr/ADR-067-blast-radius-at-a-commit.md) |
 
 > **Not tracked here:** open work that a built ADR already owns. ADR-025's GPU-blocked end-to-end
 > reindex, ADR-011's Stage 2b member chains, ADR-006's Leiden backend and ADR-008's confidence-curve
@@ -2764,3 +2765,24 @@ during a reindex that sees one generation.
 **Related:** [ADR-038](adr/ADR-038-one-writer-and-one-watchdog-per-index.md) and
 [ADR-047](adr/ADR-047-one-index-state-per-call.md) (both must hold per repo),
 [ADR-028](adr/ADR-028-central-model-host.md) (the host pattern this reuses), [B-051](#b-051).
+
+### B-083 — Blast radius can't be trusted on the commit under review
+
+**Source:** @edb via the conductor, g-20261228-23, 2026-12-28 · **Status:** promoted → [ADR-067](adr/ADR-067-blast-radius-at-a-commit.md) · **Size:** M
+
+On 2026-12-28, GanttWebApp's index was at `ae3472461d`. `analyze_blast_radius("src/data/sheetDraft.ts",
+"stageSave")` listed 12 importers of the file as dependents, though `stageSave` is not in that commit.
+The real caller, on the fix branch at `837e0432`, is `src/data/engine.ts`, shown only as a semantic
+match. `useSheetDraft`, which is indexed, came back right with all its callers.
+
+**Want:**
+1. Blast radius for a named commit or branch the shared index doesn't contain, without moving or
+   damaging the shared index.
+2. A plain "not found in the index", naming the indexed commit, when the symbol isn't in the indexed
+   anchor file.
+3. The changed symbols of a commit range, with callers and importers, as JSON a program can read.
+
+**Done when:** on a clone of GanttWebApp at `837e0432`, the callers of `stageSave` include
+`startSheetSave` in `src/data/engine.ts`, with the time taken recorded.
+
+**Related:** [B-052](#b-052), [B-066](#b-066), [B-020](#b-020).
