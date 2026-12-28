@@ -2774,8 +2774,11 @@ during a reindex that sees one generation.
 [ADR-066](adr/ADR-066-cpu-summarizer-dtype.md) · **Size:** S
 
 0 of 147 texts were summarized. A 96-text group timed out twice against its 1,620 s limit, and the
-summarizer disabled itself for the rest of the run. The worker loads in float16 on CPU, which is
-suspected and not yet proven to be the cause (ADR-066).
+summarizer disabled itself for the rest of the run. Timed on the same machine on 2026-12-28, the
+worker's float16 on CPU is a cause but not the only one: float32 ran the same six chunks about twice
+as fast (304 s against 630 s), and a 96-text group is still projected to pass its limit in either
+dtype ([ADR-066](adr/ADR-066-cpu-summarizer-dtype.md)). The worker now loads float32 on CPU, in groups
+of 8 with a longer limit per text. The p-queue run that shows this works is still to be done.
 
 **Want:** a CPU-only index finishes with summaries.
 

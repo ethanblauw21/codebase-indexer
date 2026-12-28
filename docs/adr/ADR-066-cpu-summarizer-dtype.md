@@ -10,31 +10,28 @@
 
 ## Context
 
-**The code today** picks the summarizer's dtype three different ways:
+**The code before this change** picked the summarizer's dtype three different ways:
 
-- `IsolatedChunkSummarizer`, the class the indexer uses, defaults to `dtype="float16"` on every
-  device. Its docstring gives the reason: about 3 GB of model RAM instead of 6 GB.
-- The model host's loader, `src/model_host.py:185`, hardcodes `"float16"`.
-- The in-process `ChunkSummarizer` uses float32 on CPU and float16 on CUDA.
+- `IsolatedChunkSummarizer`, the class the indexer uses, defaulted to `dtype="float16"` on every
+  device. Its docstring gave the reason: about 3 GB of model RAM instead of 6 GB.
+- The model host's loader in `src/model_host.py` hardcoded `"float16"`.
+- The in-process `ChunkSummarizer` used float32 on CPU and float16 on CUDA.
 
 **The failure.** In the #112 gate baseline on the Runner PC (2026-12-15), a CPU index summarized
 0 of 147 texts. A 96-text group timed out twice against `_group_timeout_s(96)` = 1,620 s, which
 allows about 16.9 s per text, and the summarizer then disabled itself for the run. The gate ran with
 `OMP_NUM_THREADS=8`, `MKL_NUM_THREADS=8`, torch 2.15.0+cpu and transformers 4.57.6 on an i9-13950HX.
 
-**The two data points we have disagree, or at least do not settle it:**
+**The two data points we had disagreed, or at least did not settle it:**
 
 - ADR-027's laptop run (2026-09-24, 14 torch threads) found three float16 chunks the same speed as
   float32 or slightly faster (4.0, 9.5 and 15.5 s).
 - A probe on the Runner PC took 117.1 s for 4 short float16 texts, model load included.
 
-They come from different machines with different torch builds and thread counts, and neither timed
-both dtypes on the same chunks on the Runner PC.
+They came from different machines with different torch builds and thread counts, and neither timed
+both dtypes on the same chunks on the Runner PC. Dtype was the leading suspect and not proven.
 
-**Dtype is not yet proven as the cause.** It is the leading suspect, and the only way to settle it is
-to time the dtypes on the machine that failed, on the same chunks.
-
-Dtype may also not be the whole fix. The laptop's float32 figures for prompts of about 4,000 tokens
+It also might not be the whole fix. The laptop's float32 figures for prompts of about 4,000 tokens
 (57 to 71 s a chunk) are already far above 16.9 s, so a group of long chunks may exceed its limit in
 any dtype.
 
@@ -45,15 +42,67 @@ Measure first, with `tools/cpu_dtype_bench.py`, then change `src/` to match.
 1. **CPU ships the fastest dtype measured on the Runner PC**, out of float16, float32 and bfloat16.
    "Fastest" is the lowest total time over the same chunks at batch size 1, counting each chunk once
    (the median of its repeats). Load time is recorded apart and is not part of the total.
+   **It is float32.**
 2. **CUDA stays float16.**
-3. **An explicit `dtype=` still wins** over the device's default.
+3. **An explicit `dtype=` still wins** over the device's default. The default comes from one place,
+   `summarizer.default_dtype(device)`, which `IsolatedChunkSummarizer`, the model host's load and
+   `ChunkSummarizer` all use.
 4. **If dtype alone doesn't bring a 96-text group under its limit**, the CPU group size or timeout
-   changes too. The CUDA values don't change.
+   changes too. The CUDA values don't change. **It doesn't**, so off CUDA a worker job is 8 texts
+   with a limit of 120 + 60 + 180 s a text, which is 1,620 s for a full one. The slowest float32
+   text measured took 79.9 s, so 180 s leaves about 2x.
 5. **`tools/cpu_dtype_bench.py --check`** holds the code to the measurement: it fails when the CPU
    dtype `IsolatedChunkSummarizer` ships is not the fastest one in the results file.
 
-If bfloat16 wins, `_worker_init` has to learn it: today it loads any name other than `"float16"` as
-float32.
+## Results (Runner PC, 2026-12-28)
+
+**Verdict: dtype is confirmed as *a* cause of the failure, but not the only one.** float16 took about
+twice as long as float32 on the CPU, and float32 alone is still too slow for a 96-text group.
+
+Measured with `tools/cpu_dtype_bench.py` at `b2d7add`: i9-13950HX, 8 threads, torch 2.15.0+cpu,
+transformers 4.57.6, `Qwen/Qwen2.5-Coder-1.5B-Instruct`, batch size 1, 160 new tokens forced, two
+repeats of six chunks of this repo's `src/`. The raw figures are in
+`tools/results/cpu_dtype_bench.json`. Seconds are the median of each chunk's repeats.
+
+| Prompt tokens | float16 | float32 | bfloat16 | float16 ÷ float32 |
+|---|---|---|---|---|
+| 250 | 34.6 | 33.4 | 36.9 | 1.04 |
+| 250 | 33.3 | 30.2 | 38.1 | 1.10 |
+| 1,396 | 85.1 | 42.5 | 95.9 | 2.00 |
+| 1,407 | 88.6 | 42.5 | 90.8 | 2.09 |
+| 3,486 | 196.7 | 76.5 | 198.8 | 2.57 |
+| 3,497 | 192.1 | 79.1 | 190.6 | 2.43 |
+| **All six** | **630** | **304** | **651** | 2.07 |
+| Load, not in the total | 8.7 | 8.6 | 7.5 | |
+| Peak process memory, MiB | 6,297 | 9,242 | 3,726 | |
+
+The two dtypes are nearly equal at about 250 prompt tokens, float32 is about 2x faster at 1,400 and
+about 2.5x at 3,500. bfloat16 was no faster than float16.
+
+**Why the group size and timeout change too. This is a projection, not a measurement:** a
+straight-line fit of seconds against prompt tokens, assuming every text generates all 160 new tokens,
+applied to the 96 longest of p-queue's 147 texts (at `cfa917a`), load included:
+
+| | float16 | float32 | bfloat16 | limit |
+|---|---|---|---|---|
+| Projected, s | 7,448 | 4,103 | 7,839 | 1,620 |
+
+Even float32 is projected at about 2.5 times the limit, so a 96-text group would still time out and
+the summarizer would still disable itself. Hence CPU groups of 8 and 180 s a text (Decision 4).
+
+**ADR-027's laptop run.** Its three float16 chunks timed the same as float32 or slightly faster. That
+ADR doesn't give their prompt lengths. **Inference:** they were short prompts, since 4.0 to 15.5 s is
+far below the same run's 57 to 71 s for ~4,000-token prompts, and at 250 tokens the two dtypes are
+within about 10% here too. So it fits the short-prompt result above. The laptop was not retimed.
+
+**The Runner PC gate probe.** 117.1 s for 4 short float16 texts, less about 8.7 s of load, is about
+27 s each. That is in line with short prompts here in either dtype (30 to 35 s at 250 tokens with all
+160 new tokens), so the probe alone was never evidence against float16.
+
+**Why the #112 gate used the CPU on a machine with a GPU.** Its environment,
+`D:\dep_gate\W\baseline\venv`, has a CPU-only PyTorch build (`2.15.0+cpu`), so CUDA is never
+available there. Suggested fix, **not applied**: install a CUDA build of PyTorch in that environment.
+Real indexing on the Runner PC should use the GPU; the CPU is the fallback for when no GPU is usable.
 
 ## Running the timing on the Runner PC
 
@@ -72,30 +121,73 @@ D:\dep_gate\W\baseline\venv\Scripts\python.exe tools\cpu_dtype_bench.py --check 
 ```
 
 - The output path is `tools/results/cpu_dtype_bench.json`. Commit it whatever the verdict.
-- **`--check` is expected to fail on this branch if float32 or bfloat16 wins**, because the code
-  still ships float16. That is the signal for the `src/` change, not a failed run.
+- `--check` on the committed results fails against the code the timing ran on, which shipped float16,
+  and passes with float32.
 - The script uses the CPU even with a GPU in the machine. The summarizer model and the embedder's
   tokenizer must already be in the Hugging Face cache.
 - It loads the real model three times and generates 13 times per dtype, so allow a long run. It
   prints each chunk's time. A stopped run leaves a file that `--check` refuses; start it again.
 - In the results, `projection.project_git_sha` should be the SHA above.
 
+## The p-queue proof run on the Runner PC
+
+Run this **after this branch is pushed**, with the Runner PC's checkout of the branch updated to it.
+It runs this branch's indexer from inside a p-queue checkout at
+`cfa917af261fb6db9eb1281221ba21093eb49e3d` that has no `.code-index`. An existing one is moved aside,
+not deleted. Put the two paths in `<indexer>` and `<p-queue>`, in PowerShell:
+
+```powershell
+$indexer = "<indexer>"
+Set-Location "<p-queue>"
+git checkout cfa917af261fb6db9eb1281221ba21093eb49e3d
+if (Test-Path .code-index) { Move-Item .code-index "..\p-queue-code-index-$(Get-Date -Format yyyyMMdd-HHmmss)" }
+$env:CODE_INDEXER_DEVICE = "cpu"
+$env:OMP_NUM_THREADS = "8"
+$env:MKL_NUM_THREADS = "8"
+$env:HF_HUB_OFFLINE = "1"
+cmd /c "D:\dep_gate\W\baseline\venv\Scripts\python.exe `"$indexer\src\incremental_indexer.py`" > `"$indexer\tools\results\cpu_index_p-queue.log`" 2>&1"
+```
+
+**It passes when** `tools/results/cpu_index_p-queue.log` shows all three:
+
+1. A nonzero summarized count on the `Pass 1 summarizer:` line.
+2. No line containing `summarization disabled`.
+3. At most 5% of the texts without a summary. The indexer prints
+   `WARNING: <n> of <total> texts got no summary.` when any are missing; for 147 texts, `<n>` may be
+   at most 7.
+
+Expect well over an hour, and don't run it under a shorter time limit: the projection above for the
+96 longest texts alone is 68 minutes. The model host stays off on the CPU (`enabled = "auto"`), so
+the run uses the indexer's own summarizer worker.
+
 ## Consequences
 
 **Better:** the CPU default rests on a timing from the machine that failed, and `--check` keeps the
-two from drifting apart.
+two from drifting apart. CPU-only indexing should now finish with summaries; the p-queue run is what
+will show it.
 
-**Worse:** if float32 wins, the summarizer takes about 6 GB of RAM on CPU instead of 3 GB. That cost
-is accepted: a model that fits in 3 GB and summarizes nothing is worth less.
+**Worse:**
 
-**Neutral:** CUDA behaviour is unchanged.
+- The summarizer takes about 6 GB of weights on CPU instead of 3 GB, and its measured peak process
+  memory was 9,242 MiB against 6,297 MiB. That cost is accepted: a model that fits in 3 GB and
+  summarizes nothing is worth less. `dtype=` still overrides it in code.
+- CPU summarizing is still slow: tens of seconds a text.
+- Any device that isn't CUDA, such as a forced `mps`, now gets the CPU's dtype, group size and
+  limits. None of that was tried.
+- A model host switched on by hand on a CPU-only machine (`[model_host].enabled = true`) has its own
+  request limit in `src/model_client.py`, 600 s plus 30 s a text, which long texts may still pass.
+  It was not measured or changed here.
+
+**Neutral:** CUDA keeps float16, 96-text groups and the same limits. `cuda:0` now counts as CUDA in
+`ChunkSummarizer` too, which used to load float32 for it.
 
 ## Alternatives Considered
 
 | Option | Why rejected |
 |--------|-------------|
-| Change the CPU default to float32 now | Not proven. ADR-027's laptop run saw no float16 penalty. |
-| Only raise the timeout or shrink the group | Could hide a slow dtype and leave CPU indexing needlessly slow. It stays the second step (Decision 4). |
+| Change the CPU default to float32 without timing it | Not proven. ADR-027's laptop run saw no float16 penalty. |
+| Only raise the timeout or shrink the group | Could hide a slow dtype and leave CPU indexing needlessly slow. It was needed as well as float32 (Decision 4). |
+| Keep 96-text CPU groups and give each text 180 s | A group's limit would be almost 5 hours, so a hung worker would go unnoticed that long. |
 | Turn summarization off on CPU | CPU-only indexing is meant to produce summaries (B-081). |
 
 ## Implementation Log
@@ -103,9 +195,9 @@ is accepted: a model that fits in 3 GB and summarizes nothing is worth less.
 > Updated during development. Record deviations from the design, surprises, and decisions made in the moment.
 
 - [x] `tools/cpu_dtype_bench.py` with `--check`, and its model-free tests
-- [ ] Runner PC timing, committed as `tools/results/cpu_dtype_bench.json`
-- [ ] State here whether the timing confirms dtype as the cause, against both data points above
-- [ ] The `src/` change: the CPU dtype in `IsolatedChunkSummarizer` and the model host's load, the
+- [x] Runner PC timing, committed as `tools/results/cpu_dtype_bench.json`
+- [x] State here whether the timing confirms dtype as the cause, against both data points above
+- [x] The `src/` change: the CPU dtype in `IsolatedChunkSummarizer` and the model host's load, the
       comments that call float16 the deliberate CPU default, and the float16 assertion in
       `tests/test_footprint_summarizer_priority.py`; the CPU group size or timeout if Decision 4 applies
 - [ ] A CPU index of p-queue on the Runner PC, with its log committed: a nonzero summarized count, no
@@ -114,4 +206,10 @@ is accepted: a model that fits in 3 GB and summarizes nothing is worth less.
 - [ ] Resolve the downstream obligations listed in **Depended on by** (none yet)
 
 **Notes:**
-<!-- Add dated comments as you go -->
+
+- 2026-12-28: the timing ran on the Runner PC at `b2d7add`. The results file is committed unedited
+  (source SHA-256 `2dd75c35c07f8b11782ca3f8819125245c67c3105fa52871234ec553bb0235b9`).
+- 2026-12-28: `_group_timeout_s(n)` with no device still returns the CUDA limit, because the bench
+  script calls it that way for its projection.
+- 2026-12-28: the `SetPriorityClass` failure seen in the same gate log is
+  [B-082](../backlog.md#b-082), not fixed here.
