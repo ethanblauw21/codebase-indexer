@@ -55,6 +55,31 @@ Measure first, with `tools/cpu_dtype_bench.py`, then change `src/` to match.
 If bfloat16 wins, `_worker_init` has to learn it: today it loads any name other than `"float16"` as
 float32.
 
+## Running the timing on the Runner PC
+
+Run it from the root of a checkout of this branch (`feature/adr-066-cpu-summarizer-dtype`), in
+PowerShell, with the #112 gate's existing environment, `D:\dep_gate\W\baseline\venv`. The projection
+needs a p-queue checkout (`https://github.com/sindresorhus/p-queue`) at SHA
+`cfa917af261fb6db9eb1281221ba21093eb49e3d`, outside this one; put its path in `<p-queue>`.
+
+```powershell
+git -C <p-queue> checkout cfa917af261fb6db9eb1281221ba21093eb49e3d
+$env:OMP_NUM_THREADS = "8"
+$env:MKL_NUM_THREADS = "8"
+$env:HF_HUB_OFFLINE = "1"
+D:\dep_gate\W\baseline\venv\Scripts\python.exe tools\cpu_dtype_bench.py --project <p-queue> --out tools\results\cpu_dtype_bench.json
+D:\dep_gate\W\baseline\venv\Scripts\python.exe tools\cpu_dtype_bench.py --check tools\results\cpu_dtype_bench.json
+```
+
+- The output path is `tools/results/cpu_dtype_bench.json`. Commit it whatever the verdict.
+- **`--check` is expected to fail on this branch if float32 or bfloat16 wins**, because the code
+  still ships float16. That is the signal for the `src/` change, not a failed run.
+- The script uses the CPU even with a GPU in the machine. The summarizer model and the embedder's
+  tokenizer must already be in the Hugging Face cache.
+- It loads the real model three times and generates 13 times per dtype, so allow a long run. It
+  prints each chunk's time. A stopped run leaves a file that `--check` refuses; start it again.
+- In the results, `projection.project_git_sha` should be the SHA above.
+
 ## Consequences
 
 **Better:** the CPU default rests on a timing from the machine that failed, and `--check` keeps the
@@ -77,7 +102,7 @@ is accepted: a model that fits in 3 GB and summarizes nothing is worth less.
 
 > Updated during development. Record deviations from the design, surprises, and decisions made in the moment.
 
-- [ ] `tools/cpu_dtype_bench.py` with `--check`, and its model-free tests
+- [x] `tools/cpu_dtype_bench.py` with `--check`, and its model-free tests
 - [ ] Runner PC timing, committed as `tools/results/cpu_dtype_bench.json`
 - [ ] State here whether the timing confirms dtype as the cause, against both data points above
 - [ ] The `src/` change: the CPU dtype in `IsolatedChunkSummarizer` and the model host's load, the
