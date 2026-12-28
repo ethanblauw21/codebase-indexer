@@ -114,6 +114,8 @@ Sequencing and dependency order live in [`roadmap.md`](./roadmap.md), not here.
 | [B-078](#b-078) | A first install is heavy for "pick the right files": about 6 GB of models plus CUDA torch, and the summarizer is on by default | PR-agent install feedback, 2026-11-12 | S (doc + existing numbers) → M (if it needs a new measurement) | **done** (#105) |
 | [B-079](#b-079) | `accelerate` is undeclared, so a fresh install's summarizer never loads, and the run blames a full GPU and a chunking disagreement | fresh install on a second PC, relayed by the conductor session, 2026-11-12 | S | **done** (#104, ADR-058) |
 | [B-080](#b-080) | One shared local HTTP server for the indexer, instead of one stdio copy per Claude session (4 copies held 2.7 GB on 2026-12-14) | @edb via the conductor, g-20261214-4 measurement, 2026-12-14 | L | promoted → [ADR-064](adr/ADR-064-shared-http-server.md) |
+| [B-081](#b-081) | CPU-only indexing produces no summaries | #112 gate baseline, Runner PC, 2026-12-15 | S | promoted → [ADR-066](adr/ADR-066-cpu-summarizer-dtype.md) |
+| [B-082](#b-082) | `SetPriorityClass failed (error 6)` on the Runner PC, so the summarizer worker's priority isn't lowered | #112 gate log, Runner PC, 2026-12-15 | S | raw |
 
 > **Not tracked here:** open work that a built ADR already owns. ADR-025's GPU-blocked end-to-end
 > reindex, ADR-011's Stage 2b member chains, ADR-006's Leiden backend and ADR-008's confidence-curve
@@ -2764,3 +2766,37 @@ during a reindex that sees one generation.
 **Related:** [ADR-038](adr/ADR-038-one-writer-and-one-watchdog-per-index.md) and
 [ADR-047](adr/ADR-047-one-index-state-per-call.md) (both must hold per repo),
 [ADR-028](adr/ADR-028-central-model-host.md) (the host pattern this reuses), [B-051](#b-051).
+
+<a id="b-081"></a>
+### B-081 — CPU-only indexing produces no summaries
+
+**Source:** the #112 gate baseline on the Runner PC (i9-13950HX), 2026-12-15 · **Status:** promoted →
+[ADR-066](adr/ADR-066-cpu-summarizer-dtype.md) · **Size:** S
+
+0 of 147 texts were summarized. A 96-text group timed out twice against its 1,620 s limit, and the
+summarizer disabled itself for the rest of the run. The worker loads in float16 on CPU, which is
+suspected and not yet proven to be the cause (ADR-066).
+
+**Want:** a CPU-only index finishes with summaries.
+
+**Done when:** a CPU index of p-queue on the Runner PC shows a nonzero summarized count, never
+disables the summarizer, and leaves at most 5% of texts without a summary.
+
+**Related:** [ADR-027](adr/ADR-027-summarizer-adaptive-batching.md), [B-082](#b-082).
+
+<a id="b-082"></a>
+### B-082 — `SetPriorityClass failed (error 6)` on the Runner PC
+
+**Source:** the #112 gate log, Runner PC, 2026-12-15 · **Status:** raw · **Size:** S
+
+The summarizer worker logs `SetPriorityClass failed (error 6)`, so it runs at normal priority there
+and ADR-054's below-normal priority never takes effect.
+
+**Possible cause (untested):** `_lower_priority` (`src/summarizer.py`) declares no ctypes argument or
+return types for `GetCurrentProcess` and `SetPriorityClass`, so the 64-bit process handle could be
+truncated to 32 bits, which Windows rejects as an invalid handle (error 6). The existing tests use a
+fake `kernel32`, so they could not catch this.
+
+**Want:** the worker runs below normal priority on Windows, checked against the real `kernel32`.
+
+**Related:** [B-013](#b-013), [B-081](#b-081).
