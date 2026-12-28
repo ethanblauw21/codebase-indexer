@@ -97,7 +97,7 @@ def test_spawn_path_uses_the_lowering_initializer(monkeypatch):
     s = sm.IsolatedChunkSummarizer(model_id="m", device="cpu")
     s._ensure_executor()
     assert seen["initializer"] is sm._isolated_worker_init
-    assert seen["initargs"] == ("m", "cpu", "float16")
+    assert seen["initargs"] == ("m", "cpu", "float32")
     s._shutdown()
 
 
