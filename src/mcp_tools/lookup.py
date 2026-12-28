@@ -8,6 +8,7 @@ import os
 import re
 
 import MCPServer as srv
+from change_scan import DIFF_ARGS, diff_hunks as _diff_hunks, touched as _touched
 
 
 _OUTLINE_SIG_CHARS = 200     # a derived signature is cut here
@@ -352,75 +353,6 @@ def get_symbol_source(symbol: str, file: str = "", format: srv.OutputFormat = "t
     return "\n".join(out)
 
 
-def _diff_hunks(diff: str) -> list[dict]:
-    """Per file of a ``git diff -U0``: its old and new paths, status and new-side changes.
-
-    ``ranges`` are new-side line ranges added or changed; ``points`` are new-side lines
-    after which old lines were only deleted. Header lines are read only before a file's
-    first hunk, so a deleted line that starts with ``--`` is not mistaken for one.
-    """
-    files: list[dict] = []
-    cur: dict | None = None
-    in_header = False
-    hunk_re = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-    for line in diff.split("\n"):
-        if line.startswith("diff --git "):
-            cur = {"old": None, "new": None, "status": "modified", "ranges": [], "points": []}
-            files.append(cur)
-            in_header = True
-            continue
-        if cur is None:
-            continue
-        if in_header and not line.startswith("@@"):
-            if line.startswith("new file mode"):
-                cur["status"] = "added"
-            elif line.startswith("deleted file mode"):
-                cur["status"] = "deleted"
-            elif line.startswith("rename from "):
-                cur["status"], cur["old"] = "renamed", line[len("rename from "):]
-            elif line.startswith("rename to "):
-                cur["new"] = line[len("rename to "):]
-            elif line.startswith("--- "):
-                cur["old"] = None if line[4:] == "/dev/null" else line[4:]
-            elif line.startswith("+++ "):
-                cur["new"] = None if line[4:] == "/dev/null" else line[4:]
-            continue
-        m = hunk_re.match(line)
-        if m:
-            in_header = False
-            start = int(m.group(1))
-            count = int(m.group(2)) if m.group(2) is not None else 1
-            if count:
-                cur["ranges"].append((start, start + count - 1))
-            else:
-                cur["points"].append(start)
-    return files
-
-
-def _touched(locs: list[dict], ranges: list[tuple[int, int]], points: list[int]) -> list[dict]:
-    """The symbols a change falls in: in a symbol's own lines, not only a nested one's.
-
-    A one-line edit in a method reports the method, not also its class. A pure deletion
-    counts only strictly inside a symbol (``start <= after < end``).
-    """
-    hit = []
-    for i, loc in enumerate(locs):
-        s, e = loc["start_line"], loc["end_line"]
-        if not (any(a <= e and b >= s for a, b in ranges) or any(s <= p < e for p in points)):
-            continue
-        kids = [(k["start_line"], k["end_line"]) for j, k in enumerate(locs)
-                if j != i and s <= k["start_line"] and k["end_line"] <= e
-                and (k["start_line"], k["end_line"]) != (s, e)]
-
-        def own(n: int) -> bool:
-            return not any(a <= n <= b for a, b in kids)
-
-        if any(own(n) for a, b in ranges for n in range(max(a, s), min(b, e) + 1)) or \
-                any(s <= p < e and not any(a <= p < b for a, b in kids) for p in points):
-            hit.append(loc)
-    return hit
-
-
 @srv._tool()
 def changed_symbols(ref: str, blast_radius: bool = False, limit: int = 100) -> str:
     """
@@ -453,8 +385,7 @@ def changed_symbols(ref: str, blast_radius: bool = False, limit: int = 100) -> s
         base = srv._git_run("merge-base", base_ref, tip).strip() or base_ref
     except RuntimeError:
         base = base_ref                         # unrelated histories, or no HEAD yet
-    diff_args = ["-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff",
-                 "--no-textconv", "--no-prefix", "--relative", "-M", base]
+    diff_args = [*DIFF_ARGS, base]
     if git_mode:
         diff_args.append(commit)
     files = _diff_hunks(srv._git_run(*diff_args, "--"))

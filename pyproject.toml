@@ -41,6 +41,7 @@ dependencies = [
 code-indexer       = "incremental_indexer:main"
 code-indexer-serve = "MCPServer:main"
 code-indexer-connect = "connect:main"
+code-indexer-radius = "commit_radius:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
@@ -49,6 +50,9 @@ py-modules = [
     "blas_threads",
     "call_resolver",
     "category_tagger",
+    "change_scan",
+    "commit_graph",
+    "commit_radius",
     "config",
     "connect",
     "core",

@@ -7,22 +7,126 @@ bound here at import would no longer see the patch. tests/test_mcp_tools_split.p
 import re
 
 import MCPServer as srv
+from change_scan import last_part, name_in_text
+
+_FAILURES_LISTED = 50        # parse failures named in an answer at a commit
 
 
-@srv._tool()
-def analyze_blast_radius(anchor_file: str, target_symbol: str) -> str:
+def _not_in_index(anchor_file: str, target_symbol: str, texts: dict[str, str]) -> str | None:
+    """The answer when the indexed anchor has no symbol or text called ``target_symbol``,
+    else None (ADR-067 §2). Its importers are not dependents of a name it does not have."""
+    db = srv._db()
+    base = anchor_file.replace("\\", "/").rsplit("/", 1)[-1]
+    paths = {f for f in texts if srv._is_anchor_path(anchor_file, f)}
+    paths.update(db.find_file_paths(base, limit=1000))
+    name = last_part(target_symbol)
+    if any(name_in_text(target_symbol, texts.get(p, ""))
+           or any(loc["name"] == name for loc in db.get_file_symbol_locations(p))
+           for p in paths):
+        return None
+    out = ["--- BLAST RADIUS ANALYSIS ---",
+           f"ANCHOR: {anchor_file} | SYMBOL: {target_symbol}", ""]
+    if paths:
+        out.append(f"`{target_symbol}` not found in the index: {', '.join(sorted(paths))} has no "
+                   "symbol or text by that name.")
+    else:
+        out.append(f"'{anchor_file}' not found in the index: no indexed file has that name.")
+        stem = srv._module_stem(anchor_file)
+        near = sorted(f for f in texts if srv._module_stem(f) == stem)[:5]
+        if near:
+            out.append("Indexed files with a similar name: " + ", ".join(near))
+    label, commit = srv._index_source(db)
+    out.append(f"Indexed commit: {commit} ({label})" if commit else "Indexed commit: none recorded")
+    out.append("No dependents are listed. If this is on a later branch or commit, call again with "
+               "ref=<branch, tag or commit>.")
+    return "\n".join(out)
+
+
+def _at_commit(anchor_file: str, target_symbol: str, ref: str) -> str:
+    """The radius from one commit's parsed graph (ADR-067). The shared index is not read."""
+    from commit_graph import open_commit_graph     # lazy: only a ref call needs it
+    with open_commit_graph(srv._repo_root(), ref) as graph:
+        path = graph.find_file(anchor_file)
+        out = [f"--- BLAST RADIUS ANALYSIS AT COMMIT {graph.sha[:10]} ---",
+               f"ANCHOR: {path or anchor_file} | SYMBOL: {target_symbol}",
+               f"COMMIT: {graph.sha} (ref {ref.strip()})",
+               (f"Parsed {graph.files} files in {graph.seconds:.1f} s." if graph.built
+                else f"Reused the stored graph of {graph.files} files."),
+               "Semantic matches (parallel implementations) are not covered: nothing is "
+               "embedded at this commit.", ""]
+        symbols = graph.symbols_named(path, target_symbol) if path else []
+        if path is None:
+            out.append(f"'{anchor_file}' not found in the index of commit {graph.sha}: "
+                       + ("it failed to parse." if any(f["file"].endswith(anchor_file)
+                                                       for f in graph.failed)
+                          else "no parsed file has that name."))
+            out.append("No dependents are listed.")
+        elif not symbols and not name_in_text(target_symbol, graph.source.read(path)):
+            out.append(f"`{target_symbol}` not found in the index of commit {graph.sha}: {path} "
+                       "has no symbol or text by that name.")
+            out.append("No dependents are listed.")
+        else:
+            out += _radius_at_commit(graph, path, target_symbol, symbols)
+        if graph.failed:
+            names = [f["file"] for f in graph.failed]
+            out.append(f"\n⚠️ {len(names)} file(s) failed to parse at this commit, so their symbols, "
+                       "calls and imports are missing: " + ", ".join(names[:_FAILURES_LISTED])
+                       + (f" (+{len(names) - _FAILURES_LISTED} more)"
+                          if len(names) > _FAILURES_LISTED else ""))
+    return "\n".join(out)
+
+
+def _radius_at_commit(graph, path: str, target_symbol: str, symbols: list[dict]) -> list[str]:
+    """Origin, call-graph callers and importers, as separate groups."""
+    out = ["1. ORIGIN POINT:", f"- {path}"]
+    out += ([f"  [Symbol]: {s['fqn']} (lines {s['start_line']}-{s['end_line']})" for s in symbols]
+            or [f"  `{target_symbol}` is not a symbol defined here; it is in the file's text."])
+    own = {s["fqn"] for s in symbols}
+    verified, unverified = {}, {}
+    for fqn in own:
+        sure, unsure = graph.callers(fqn)
+        verified.update((n.fqn, n) for n in sure if n.fqn not in own)
+        unverified.update((n.fqn, n) for n in unsure if n.fqn not in own)
+    for fqn in verified:
+        unverified.pop(fqn, None)
+
+    def rows(nodes: dict) -> list[str]:
+        return [f"- {fqn}\n  [File]: {nodes[fqn].file_path or fqn.split('::', 1)[0]}"
+                for fqn in sorted(nodes)]
+
+    out += ["", "2. CALL-GRAPH CALLERS (resolved edges — verified):"]
+    out += rows(verified) or ["  [None detected]"]
+    importers = graph.importers(path)
+    out += ["", "3. IMPORTERS (files that import the anchor):"]
+    out += [f"- {f}" for f in importers] or ["  [None detected]"]
+    if unverified:
+        out += ["", "4. UNVERIFIED NEIGHBOURS (candidate edges — review separately):"]
+        out += rows(unverified)
+    return out
+
+
+@srv._tool(unbound_with="ref")
+def analyze_blast_radius(anchor_file: str, target_symbol: str, ref: str | None = None) -> str:
     """
-    Use this tool when planning a refactor.
+    Use this tool when planning a refactor or reviewing a change.
     It requires TWO inputs to ground the search:
     1. anchor_file (e.g., 'inventory-list.tsx') - The file where the change originates.
     2. target_symbol (e.g., 'activeView') - The specific concept, state, or interface being changed.
+    Pass ref (branch, tag or commit) for code the index doesn't have, such as a branch under
+    review: callers and importers then come from that commit's parsed code, with no semantic
+    matches. The first call for a commit parses the whole repo.
     """
     print(f"\n[MCP] Analyzing blast radius anchored at '{anchor_file}' for '{target_symbol}'")
+    if ref is not None:
+        return _at_commit(anchor_file, target_symbol, ref)
     anchor_base = srv._module_stem(anchor_file)
 
     # Who imports the anchor, and what the anchor imports (the "Primitive Directional
     # Filter"), computed once up front instead of re-scanning text per file (B-037).
     texts = srv._texts_by_file()
+    missing = _not_in_index(anchor_file, target_symbol, texts)
+    if missing is not None:
+        return missing
     importers, anchor_imports = srv._import_relations(anchor_file, texts)
     anchor_found = any(srv._is_anchor_path(anchor_file, f) for f in texts)
 

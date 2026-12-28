@@ -18,6 +18,7 @@ import blas_threads  # noqa: F401 — B-062: before anything imports numpy or fa
 import contextlib
 import contextvars
 import functools
+import inspect
 import os
 import re
 import sqlite3
@@ -32,6 +33,7 @@ from pydantic import Field
 
 import config
 import repo_context
+from change_scan import SPECIFIER_RE as _SPECIFIER_RE, check_ref_shape as _check_ref_shape
 
 # ---------------------------------------------------------------------------
 # Index state (ADR-047)
@@ -282,15 +284,20 @@ def _index() -> IndexState:
     return _bound.get() or _ensure_indexes()
 
 
-def _bind_index(fn):
+def _bind_index(fn, unbound_with: str | None = None):
     """Run ``fn`` against one IndexState from start to finish (ADR-047, #52).
 
     Binds the current state at entry unless the caller already bound one, so a
-    tool that calls another tool reads the same generation.
+    tool that calls another tool reads the same generation. A call that passes the
+    argument named ``unbound_with`` reads no index, so none is loaded (ADR-067).
     """
+    signature = inspect.signature(fn) if unbound_with else None
+
     @functools.wraps(fn)
     def bound(*args, **kwargs):
-        if _bound.get() is not None:
+        unbound = (signature is not None
+                   and signature.bind(*args, **kwargs).arguments.get(unbound_with) is not None)
+        if unbound or _bound.get() is not None:
             return fn(*args, **kwargs)
         token = _bound.set(_ensure_indexes())
         try:
@@ -307,7 +314,7 @@ def _bind_index(fn):
 _read_limiter: "anyio.CapacityLimiter | None" = None
 
 
-def _tool(*, reads_index: bool = True, **hints):
+def _tool(*, reads_index: bool = True, unbound_with: str | None = None, **hints):
     """Register ``fn`` as an MCP tool that runs in a worker thread.
 
     FastMCP calls a plain ``def`` tool directly on the event loop, so one slow
@@ -326,7 +333,6 @@ def _tool(*, reads_index: bool = True, **hints):
     so the docstring is sent dedented, and without the ``{"result": string}``
     output schema FastMCP would generate for a ``-> str`` tool.
     """
-    import inspect
     from mcp.types import ToolAnnotations
     from redact import redact
     if "readOnlyHint" in hints:
@@ -334,7 +340,7 @@ def _tool(*, reads_index: bool = True, **hints):
     annotations = ToolAnnotations(readOnlyHint=reads_index, **hints)
 
     def register(fn):
-        bound = _bind_index(fn) if reads_index else fn
+        bound = _bind_index(fn, unbound_with) if reads_index else fn
 
         @functools.wraps(fn)
         async def run_in_thread(*args, **kwargs):
@@ -556,14 +562,6 @@ _MODULE_EXTS = {
     ".py", ".pyi", ".cs", ".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp",
 }
 
-# A quoted module specifier after `from`, `import`, `require(` or `import(`: the forms
-# the JS/TS adapter does not turn into IMPORTS edges (it records `import ... from` only).
-# Negated classes keep one match inside one string on one line. The pattern it replaces,
-# `(import|require).*?['"].*?NAME.*?['"]` with DOTALL, backtracked across the whole file
-# whenever a file did not import NAME: ~20 s for a 150K-char file, 10-20 min per call.
-_SPECIFIER_RE = re.compile(r"""\b(?:from|import|require)\s*\(?\s*(['"])([^'"\r\n]+)\1""")
-
-
 def _module_stem(spec: str) -> str:
     """The name a module specifier or file path refers to, for matching one to the other.
 
@@ -711,20 +709,6 @@ def _git_run(*args: str) -> str:
     if done.returncode != 0:
         raise RuntimeError(f"git {args[0]} failed: {done.stderr.strip() or f'exit {done.returncode}'}")
     return done.stdout
-
-
-_UNSAFE_REF_RE = re.compile(r"[\s\x00-\x1f\x7f]")
-
-
-def _check_ref_shape(ref: str) -> str:
-    """``ref`` stripped; refuses an empty, option-like or malformed one before git sees it."""
-    ref = (ref or "").strip()
-    if not ref:
-        raise ValueError("ref is required: a branch, tag or commit such as 'main'")
-    if ref.startswith("-") or _UNSAFE_REF_RE.search(ref) or len(ref) > 256:
-        raise ValueError(f"ref {ref!r} is not a git ref (refs cannot start with '-' or "
-                         "contain whitespace or control characters)")
-    return ref
 
 
 def _verify_ref(ref: str) -> str:
