@@ -203,7 +203,43 @@ def pinned_output(monkeypatch, tmp_path) -> str:
         db.close()
 
 
-PINNED = """"""
+PINNED = (
+    '--- BLAST RADIUS ANALYSIS ---\n'
+    'ANCHOR: scan_policy.py | SYMBOL: helper\n'
+    '\n'
+    '1. ORIGIN POINT:\n'
+    '- src/scan_policy.py\n'
+    '  [Evidence]: Contains symbol `helper` + Origin Anchor\n'
+    '  [Snippet]: def helper():     pass...\n'
+    '\n'
+    '2. DIRECT DEPENDENTS (Import Graph Validated):\n'
+    '- src/user.py\n'
+    '  [Evidence]: Contains symbol `helper` + Imports `scan_policy`\n'
+    '  [Snippet]: import scan_policy scan_policy.helper()...\n'
+    '\n'
+    '3. PARALLEL IMPLEMENTATIONS (Semantic/Pattern Matches):\n'
+    '- src/other.py\n'
+    '  [Evidence]: Contains symbol `helper` + Semantic Pattern Match (No direct imports)\n'
+    "  [Snippet]: def helper_like():     return 'helper'...\n"
+    '\n'
+    '4. UNDERLYING PRIMITIVES (Directionally Validated):\n'
+    '  [No anchor-imported primitives detected]\n'
+    '\n'
+    '5. CALL-GRAPH DEPENDENTS (resolved edges — verified):\n'
+    '- src/user.py::main\n'
+    '  [File]: src/user.py\n'
+    '\n'
+    '6. UNVERIFIED NEIGHBOURS (candidate edges — expand radius, review separately):\n'
+    '- src/other.py::maybe\n'
+    '  [File]: src/other.py\n'
+    '\n'
+    '    INSTRUCTIONS FOR AI AGENT:\n'
+    '    Review the categories and [Evidence] tags.\n'
+    '    1. For Direct Dependents, explain how a change to the anchor might break them.\n'
+    '    2. For Parallel Implementations, point out if they use the same pattern and should be refactored to match.\n'
+    '    3. For Primitives, explain if the core UI components need to be adjusted to support the change.\n'
+    '    '
+)
 
 
 def test_without_ref_a_symbol_the_anchor_has_gets_the_base_output_exactly(monkeypatch, tmp_path):
@@ -268,9 +304,8 @@ def test_a_bad_ref_raises(repo, ref, why):
 def test_a_ref_call_leaves_the_shared_index_unchanged_and_loads_nothing(repo, shared,
                                                                        monkeypatch):
     import core
-    for name in ("embed_batch", "embed_query", "embed_text"):
-        if hasattr(core, name):
-            monkeypatch.setattr(core, name, lambda *a, **k: pytest.fail("the model was used"))
+    monkeypatch.setattr(core, "_get_embed_model",           # the only place the model loads
+                        lambda *a, **k: pytest.fail("the embedding model was used"))
     monkeypatch.setattr(M, "_state", None)
     before = _snapshot(shared)
 
@@ -407,7 +442,9 @@ def test_json_for_a_one_commit_range(repo, capsys):
 
 def test_the_program_runs_without_the_mcp_server(repo):
     code = ("import sys, commit_radius; rc = commit_radius.main(sys.argv[1:]); "
-            "assert 'MCPServer' not in sys.modules and 'core' not in sys.modules; sys.exit(rc)")
+            "assert 'MCPServer' not in sys.modules, 'MCPServer was imported'; "
+            "import core; assert core._embed_model is None, 'the embedding model was loaded'; "
+            "sys.exit(rc)")
     done = subprocess.run(
         [sys.executable, "-c", code, "--repo", str(repo.path), "feature"],
         env={**os.environ, "PYTHONPATH": str(SRC)}, capture_output=True, text=True,
@@ -477,6 +514,48 @@ def test_outside_git_exits_non_zero_with_a_message(tmp_path, capsys, monkeypatch
     assert commit_radius.main(["--repo", str(tmp_path), "HEAD"]) != 0
     out, err = capsys.readouterr()
     assert out == "" and "not inside a git checkout" in err
+
+
+# ── the replay script ────────────────────────────────────────────────────────
+
+def test_the_replay_passes_on_the_caller_and_fails_on_a_file_that_only_imports(repo, tmp_path,
+                                                                                capsys,
+                                                                                monkeypatch):
+    monkeypatch.syspath_prepend(str(SRC.parent / "tools"))
+    import commit_radius_replay as replay
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(replay.tempfile, "tempdir", str(scratch))
+    args = ["--source", str(repo.path), "--commit", repo.feature,
+            "--range", f"{repo.main}..{repo.feature}", "--anchor", ANCHOR, "--symbol", "stageSave"]
+
+    assert replay.main([*args, "--expect-caller", "src/data/engine.ts::startSheetSave"]) == 0
+    assert "PASS: " in capsys.readouterr().out
+    # boot is in a file that imports the anchor, and calls a different symbol of it
+    assert replay.main([*args, "--expect-caller", "src/data/engine.ts::boot"]) == 1
+    assert "FAIL: src/data/engine.ts::boot is not a verified caller" in capsys.readouterr().out
+    assert not list(scratch.iterdir()), "a clone was left behind"
+    assert not (repo.path / ".code-index").exists() and not repo.store.exists()
+
+
+def test_the_replay_prints_an_answer_the_console_encoding_cannot_hold(repo):
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}
+    code = ("import sys, commit_radius_replay as r, commit_graph\n"
+            "real = commit_graph.parse_file\n"
+            "def parse(rel, text):\n"
+            "    if rel == 'src/ui/panel.ts':\n"
+            "        raise RecursionError('too deep')\n"
+            "    return real(rel, text)\n"
+            "commit_graph.parse_file = parse\n"
+            "sys.exit(r.main(sys.argv[1:]))\n")
+    env["PYTHONPATH"] = os.pathsep.join([str(SRC.parent / "tools"), str(SRC)])
+    done = subprocess.run(
+        [sys.executable, "-c", code, "--source", str(repo.path), "--commit", repo.feature,
+         "--range", repo.feature, "--anchor", ANCHOR, "--symbol", "stageSave",
+         "--expect-caller", "src/data/engine.ts::startSheetSave"],
+        env=env, capture_output=True, stdin=subprocess.DEVNULL, encoding="utf-8", errors="replace")
+    assert done.returncode == 0, done.stderr
+    assert "failed to parse at this commit" in done.stdout
 
 
 def test_help_documents_every_field(repo, capsys):

@@ -65,12 +65,24 @@
     "annotations": {
       "readOnlyHint": true
     },
-    "description": "Use this tool when planning a refactor.\nIt requires TWO inputs to ground the search:\n1. anchor_file (e.g., 'inventory-list.tsx') - The file where the change originates.\n2. target_symbol (e.g., 'activeView') - The specific concept, state, or interface being changed.",
+    "description": "Use this tool when planning a refactor or reviewing a change.\nIt requires TWO inputs to ground the search:\n1. anchor_file (e.g., 'inventory-list.tsx') - The file where the change originates.\n2. target_symbol (e.g., 'activeView') - The specific concept, state, or interface being changed.\nPass ref (branch, tag or commit) for code the index doesn't have, such as a branch under\nreview: callers and importers then come from that commit's parsed code, with no semantic\nmatches. The first call for a commit parses the whole repo.",
     "inputSchema": {
       "properties": {
         "anchor_file": {
           "title": "Anchor File",
           "type": "string"
+        },
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ref"
         },
         "target_symbol": {
           "title": "Target Symbol",
