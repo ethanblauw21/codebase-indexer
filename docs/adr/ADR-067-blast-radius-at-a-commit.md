@@ -123,6 +123,12 @@ costs disk space in the repo's git directory. The answer at a commit has no sema
   The snapshot sorts edges by the fixture's absolute path before shortening it, so their order
   depends on the drive letter. Not fixed here. One answer string changed after the run; the tests of
   the changed modules and the replay passed again (180 passed).
+- **Review round 1 (2026-12-29).** The fingerprint now also covers `type_resolver.py`,
+  `category_tagger.py` and `scan_policy.py`. The `.csproj`, `compile_commands.json` and `.l5x`
+  adapters return nothing for input they can't read, so the build reads those files itself and lists
+  the bad ones as parse failures. An L5X fragment export, which the adapter refuses on purpose, isn't
+  listed. After this change the tests of the changed modules passed (184) and so did the replay
+  (48.8 s); the full suite was not run again.
 - **MCP Inspector 2.8.0 (2026-12-29),** stdio, scratch repo and index in a temp folder, embedder on
   CUDA. `tools/list --strict` exit 0, 17 tools, `ref` optional. A `ref` call returned the
   branch-only symbol with its caller; the same call without `ref` returned "not found in the index"

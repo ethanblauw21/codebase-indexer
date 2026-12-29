@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import uuid
+import xml.etree.ElementTree as ET
 from importlib import metadata
 
 import config
@@ -36,9 +37,10 @@ KEEP = 5
 _FEATURE = "code-indexer commit graph (ADR-067)"
 _STALE_BUILD_S = 24 * 3600       # an unfinished build this old was killed
 
-# What a stored graph depends on, besides the scan settings.
-_CODE = ("adapters", "ast_chunker.py", "call_resolver.py", "change_scan.py",
-         "commit_graph.py", "db.py", "import_resolver.py", "source.py")
+# What a stored graph depends on, besides the scan settings; the adapters' own imports too.
+_CODE = ("adapters", "ast_chunker.py", "call_resolver.py", "category_tagger.py",
+         "change_scan.py", "commit_graph.py", "db.py", "import_resolver.py", "scan_policy.py",
+         "source.py", "type_resolver.py")
 _GRAMMARS = ("tree-sitter", "tree-sitter-python", "tree-sitter-typescript",
              "tree-sitter-javascript", "tree-sitter-c-sharp", "tree-sitter-cpp")
 
@@ -192,10 +194,23 @@ def prune(store: str, keep_sha: str, keep: int = KEEP) -> None:
 # The build
 # ---------------------------------------------------------------------------
 
+def _require_readable(name: str, ext: str, text: str) -> None:
+    """Raise for input whose adapter would swallow the error and return nothing, so that
+    `_build` reports the file. Each is read here the way its adapter reads it."""
+    if name == "compile_commands.json":
+        if not isinstance(json.loads(text), list):
+            raise ValueError("not a JSON array of compile commands")
+    elif ext == ".csproj":
+        ET.fromstring(re.sub(r'\s+xmlns="[^"]+"', "", text))
+    elif ext == ".l5x":
+        ET.fromstring(text)
+
+
 def _ingest(db: CodeDB, resolver: ImportResolver, rel: str, blob: str, text: str) -> None:
     """One file's symbols and edges, as `incremental_indexer` stores them, minus chunks."""
     name = rel.rsplit("/", 1)[-1]
     ext = os.path.splitext(rel)[1].lower()
+    _require_readable(name, ext, text)
     if name == "compile_commands.json":
         from adapters.cpp_adapter import _CPP_PROJECT_RESOLVER
         db.upsert_file(rel, blob, [], _CPP_PROJECT_RESOLVER.parse(rel, text.encode("utf-8")).edges)

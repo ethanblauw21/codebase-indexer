@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -379,6 +380,34 @@ def test_a_file_that_fails_to_parse_is_reported(repo, monkeypatch, capsys):
                                          "error": "RecursionError: too deep"}]
 
 
+# Their adapters return nothing for these instead of raising.
+BROKEN = {
+    "app/Broken.csproj": "<Project><ItemGroup></Project>\n",
+    "compile_commands.json": '[{"file": "a.cpp",\n',
+    "native/compile_commands.json": "{}\n",
+    "plc/Broken.L5X": "<RSLogix5000Content>\n",
+}
+READABLE = {
+    "app/Good.csproj": ('\ufeff<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">'
+                        "\n</Project>\n"),
+    "tools/compile_commands.json": "[]\n",
+}
+
+
+def test_a_project_file_its_adapter_would_drop_silently_is_reported(repo, capsys):
+    git(repo.path, "checkout", "-q", "feature")
+    head = _commit(repo.path, {**BROKEN, **READABLE}, "project files")
+    git(repo.path, "checkout", "-q", "main")
+    (repo.path / "indexer.toml").write_text('[ignore]\nextra_extensions = [".l5x"]\n',
+                                            encoding="utf-8")
+
+    out = M.analyze_blast_radius(ANCHOR, "stageSave", ref=head)
+    assert f"{len(BROKEN)} file(s) failed to parse" in out
+    assert all(path in out for path in BROKEN)
+    report = _report(repo, capsys, head)
+    assert sorted(f["file"] for f in report["parse_failures"]) == sorted(BROKEN)
+
+
 # ── the store ────────────────────────────────────────────────────────────────
 
 def _open(repo, ref):
@@ -394,6 +423,18 @@ def test_a_second_call_reuses_the_graph_until_the_fingerprint_changes(repo, monk
     with _open(repo, "feature") as third:
         assert third.built
     assert [p.name for p in repo.store.iterdir()] == [repo.feature]
+
+
+@pytest.mark.parametrize("module", ["type_resolver.py", "category_tagger.py", "scan_policy.py"])
+def test_a_change_to_a_module_the_parse_uses_changes_the_fingerprint(repo, tmp_path,
+                                                                     monkeypatch, module):
+    copy = tmp_path / "parser"
+    shutil.copytree(SRC, copy, ignore=shutil.ignore_patterns("__pycache__"))
+    monkeypatch.setattr(commit_graph, "__file__", str(copy / "commit_graph.py"))
+    before = commit_graph.fingerprint(str(repo.path))
+    with open(copy / module, "a", encoding="utf-8") as fh:
+        fh.write("\n# changed\n")
+    assert commit_graph.fingerprint(str(repo.path)) != before
 
 
 def test_a_build_that_fails_leaves_nothing_behind(repo, monkeypatch):
