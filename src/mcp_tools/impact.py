@@ -4,6 +4,7 @@ Everything shared reaches this module as `srv.<name>`, looked up when the tool r
 `from MCPServer import <name>`: tests replace names on `MCPServer` with monkeypatch, and a name
 bound here at import would no longer see the patch. tests/test_mcp_tools_split.py enforces it.
 """
+import os
 import re
 
 import MCPServer as srv
@@ -12,13 +13,28 @@ from change_scan import last_part, name_in_text
 _FAILURES_LISTED = 50        # parse failures named in an answer at a commit
 
 
+def _anchor_paths(anchor_file: str, same_name: set[str]) -> set[str]:
+    """Of the indexed files with the anchor's file name, those ``anchor_file`` names: the
+    folders it gives have to match (ADR-067 §2)."""
+    root = srv._repo_root().replace("\\", "/").rstrip("/").lower() + "/"
+    want = anchor_file.strip().replace("\\", "/").lower().removeprefix(root).removeprefix("./")
+    paths = {p: p.replace("\\", "/").lower() for p in same_name}
+    hits = {p for p, low in paths.items() if low == want or low.endswith("/" + want)}
+    if not hits:    # a longer path than the indexed one: another worktree's, say
+        absolute = os.path.isabs(want)
+        hits = {p for p, low in paths.items()
+                if (absolute or "/" in low) and want.endswith("/" + low)}
+    return hits
+
+
 def _not_in_index(anchor_file: str, target_symbol: str, texts: dict[str, str]) -> str | None:
     """The answer when the indexed anchor has no symbol or text called ``target_symbol``,
     else None (ADR-067 §2). Its importers are not dependents of a name it does not have."""
     db = srv._db()
     base = anchor_file.replace("\\", "/").rsplit("/", 1)[-1]
-    paths = {f for f in texts if srv._is_anchor_path(anchor_file, f)}
-    paths.update(db.find_file_paths(base, limit=1000))
+    same_name = {f for f in texts if srv._is_anchor_path(anchor_file, f)}
+    same_name.update(db.find_file_paths(base, limit=1000))
+    paths = _anchor_paths(anchor_file, same_name)
     name = last_part(target_symbol)
     if any(name_in_text(target_symbol, texts.get(p, ""))
            or any(loc["name"] == name for loc in db.get_file_symbol_locations(p))
@@ -30,7 +46,7 @@ def _not_in_index(anchor_file: str, target_symbol: str, texts: dict[str, str]) -
         out.append(f"`{target_symbol}` not found in the index: {', '.join(sorted(paths))} has no "
                    "symbol or text by that name.")
     else:
-        out.append(f"'{anchor_file}' not found in the index: no indexed file has that name.")
+        out.append(f"'{anchor_file}' not found in the index: no indexed file has that path.")
         stem = srv._module_stem(anchor_file)
         near = sorted(f for f in texts if srv._module_stem(f) == stem)[:5]
         if near:

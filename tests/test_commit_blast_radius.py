@@ -151,7 +151,7 @@ def test_a_symbol_missing_from_the_index_is_not_found_and_lists_no_dependent(rep
 def test_an_anchor_that_is_not_indexed_says_so_and_lists_no_dependent(repo, loaded):
     out = M.analyze_blast_radius("src/data/gone.ts", "useSheetDraft")
 
-    assert "'src/data/gone.ts' not found in the index: no indexed file has that name" in out
+    assert "'src/data/gone.ts' not found in the index: no indexed file has that path" in out
     assert "DEPENDENTS (" not in out and "src/ui/panel.ts" not in out
 
 
@@ -175,6 +175,24 @@ def test_a_qualified_name_counts_as_present_by_its_last_part(repo, loaded, name)
 
 def test_part_of_a_longer_identifier_is_not_the_name(repo, loaded):
     assert "`draft` not found in the index" in M.analyze_blast_radius(ANCHOR, "draft")
+
+
+def test_a_folder_in_the_anchor_keeps_a_same_named_file_out(repo, loaded):
+    # `other` is defined only in src/other/sheetDraft.ts
+    out = M.analyze_blast_radius(ANCHOR, "other")
+    assert f"`other` not found in the index: {ANCHOR} has no symbol" in out
+    assert "DEPENDENTS (" not in out
+
+    out = M.analyze_blast_radius("src/new/sheetDraft.ts", "useSheetDraft")
+    assert "'src/new/sheetDraft.ts' not found in the index: no indexed file has that path" in out
+    assert "DEPENDENTS (" not in out
+
+
+def test_the_anchor_may_be_a_bare_name_or_a_longer_path(repo, loaded, tmp_path):
+    for anchor in ("sheetDraft.ts", "data/sheetDraft.ts", "./" + ANCHOR, str(repo.path / ANCHOR),
+                   str(tmp_path / "another-worktree" / ANCHOR), f"repo/{ANCHOR}"):
+        out = M.analyze_blast_radius(anchor, "useSheetDraft")
+        assert "not found in the index" not in out, anchor
 
 
 # ── without ref: unchanged for a symbol the anchor has ───────────────────────
