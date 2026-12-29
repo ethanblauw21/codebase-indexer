@@ -110,7 +110,8 @@ From the repository root, into the Python environment that will run the indexer 
 with a CUDA build of PyTorch):
 
 ```bash
-pip install -e .              # installs the dependencies and three commands: code-indexer, code-indexer-serve, code-indexer-connect
+pip install -e .              # installs the dependencies and four commands: code-indexer, code-indexer-serve,
+                              # code-indexer-connect, code-indexer-radius
 ```
 
 `pip install -r requirements.txt` installs the same dependencies without the commands. Two pins
@@ -197,6 +198,22 @@ changed. Edits and branch switches don't touch it, so read the files your branch
 A local symbolic ref works as a movable alias for a series of dated branches:
 `git symbolic-ref refs/code-index/target refs/remotes/origin/<branch>`, then
 `source = "git:refs/code-index/target"`.
+
+### Blast radius of a branch or commit
+
+The index holds one commit. To ask about another, pass `ref` to `analyze_blast_radius`, or run the
+command-line program, which needs no MCP client and no index
+([ADR-067](docs/adr/ADR-067-blast-radius-at-a-commit.md)):
+
+```bash
+code-indexer-radius --repo /path/to/project main...my-branch   # or X, or A..B
+```
+
+It prints, as JSON, the symbols the range changed, each with its callers and the files that import
+it; `--help` documents the fields. Both parse the end commit from git objects, with no checkout and
+no embedding, so there are no semantic matches. The parsed graph is kept in
+`<git common dir>/code-index-commits/<sha>/` (the 5 most recently used). The first run for a commit
+parses the whole repository.
 
 ## Running the MCP Server
 
@@ -304,7 +321,7 @@ Put this in the repo's `.mcp.json`:
 | `get_file_outline` | Lookup | A file's symbols: kind, signature and line range, no bodies |
 | `get_symbol_source` | Lookup | One symbol's source, checked against what was indexed; lists candidates when the name is ambiguous |
 | `changed_symbols` | Lookup | The symbols a branch changed since a git ref, optionally with their callers and importers |
-| `analyze_blast_radius` | Impact | Map callers, dependents, and parallel implementations of a symbol |
+| `analyze_blast_radius` | Impact | Map callers, dependents, and parallel implementations of a symbol; with `ref`, callers and importers at that commit |
 | `detect_pattern_violations` | Impact | Find files that should follow a pattern but don't |
 | `trace_data_flow` | Tracing | Full lifecycle of a data symbol (definitions → producers → consumers) |
 | `investigate_architecture` | Tracing | Full RTR pipeline with Markdown report and architectural risk analysis |
@@ -355,7 +372,7 @@ is tracked separately).
 ```
 codebase-indexer/
 ├── indexer.toml               # Per-repo configuration (embedder, retrieval, eval, ignores)
-├── pyproject.toml             # Package, dependencies and the two commands
+├── pyproject.toml             # Package, dependencies and the commands
 ├── requirements.txt
 ├── benchmarks/                # Eval deliverables: baselines, qrels, fixtures (ADR-007/019)
 ├── cloud/                     # GPU eval VM launcher + startup script
@@ -375,6 +392,9 @@ codebase-indexer/
     ├── index_location.py       # Where the index lives: .code-index or <git dir>/code-index (ADR-042)
     ├── index_lock.py           # One writer and one watchdog per index (ADR-038)
     ├── source.py               # Reads files from the folder or from a git commit (ADR-042)
+    ├── commit_graph.py         # One commit's symbol, call and import graph (ADR-067)
+    ├── commit_radius.py        # A commit range's changed symbols as JSON (code-indexer-radius)
+    ├── change_scan.py          # Ref, diff, specifier and symbol-name reading, shared (ADR-067)
     ├── model_host.py           # Shared background process that runs the models (ADR-028)
     ├── model_client.py         # Talks to the model host, or loads models in-process
     ├── device.py               # CPU/CUDA resolution (ADR-020)

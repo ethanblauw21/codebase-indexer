@@ -46,6 +46,32 @@ the symbol in place, serves it from its new lines when it moved, or refuses when
 changed. `changed_symbols` diffs with git from the ref's merge base; the ref is
 validated before git sees it, and every git call has a timeout.
 
+**`analyze_blast_radius` answers only about code it has** (ADR-067). Without `ref`, a target that
+is neither a symbol of the anchor file nor a whole identifier in its indexed text gets "not found
+in the index", with the indexed commit and no dependents: a file's importers don't depend on a name
+the file doesn't have. `Class.method` counts by its last part, so a concept name such as a state
+variable still works. A folder in `anchor_file` has to match; a bare file name matches every file
+of that name.
+
+With `ref` (branch, tag or commit) it answers from that commit's own symbol, call and import
+graph (`src/commit_graph.py`), parsed from git objects with no checkout. It lists call-graph
+callers and importers as separate groups, matches by exact path and FQN, and names files that
+failed to parse. Nothing is chunked or embedded, so semantic matches (parallel implementations)
+are not covered. The shared index is not read, written or loaded (`_tool(unbound_with="ref")`), so
+it works where that index is old or missing. A C# `using` names a namespace, not a file, so a C#
+anchor has no importers at a commit.
+
+The graph is stored in `<git common dir>/code-index-commits/<full sha>/`, shared by all worktrees.
+The 5 most recently used are kept, only directories this feature marked are removed, and a change
+to the parser code, a grammar or the scan settings rebuilds. The first call for a commit parses the
+whole repo (about 50 s for 381 files on the author's laptop, 2026-12-29). A client with a short
+tool timeout may give up on a large repo's first call, and other read tools of the same repo wait
+while it runs.
+
+The same graph is available without an MCP client: `code-indexer-radius` (`src/commit_radius.py`)
+prints, as JSON, the symbols a range (`X`, `A..B`, `A...B`) changed, each with its callers,
+unverified callers and importers. `code-indexer-radius --help` documents every field.
+
 `map_module_communities` (ADR-006) is the whole-graph structural view: it reads the
 SQLite edge graph, runs Louvain community detection + betweenness centrality over it
 (`src/graph_analytics.py`, pure NetworkX), and renders a community map + god-object

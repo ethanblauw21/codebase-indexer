@@ -360,7 +360,7 @@ builds FAISS/doc-store on the first tool call, not at startup.
 |------|----------|--------------|
 | `semantic_code_search` | Search | multi-tier FAISS + RRF |
 | `find_similar_code` | Search | duplicates/callers of a snippet |
-| `analyze_blast_radius` | Impact | sorts the repo into Origin / Direct Dependents / Primitives / Parallel Implementations via directional import filtering |
+| `analyze_blast_radius` | Impact | sorts the repo into Origin / Direct Dependents / Primitives / Parallel Implementations via directional import filtering; with `ref`, callers and importers at one commit (below) |
 | `detect_pattern_violations` | Impact | files that match a pattern semantically but lack the enforced symbols |
 | `trace_data_flow` | Tracing | full lifecycle of a data symbol |
 | `investigate_architecture` | Tracing | full iterative RTR + risk analysis → Markdown report |
@@ -369,6 +369,17 @@ builds FAISS/doc-store on the first tool call, not at startup.
 | `find_unabstracted_collection_reads` | Discovery | enforce "reads of X go through Y" |
 | `map_module_communities` | Discovery | whole-graph analytics + DSM |
 | `reindex` | Maintenance | full/incremental rebuild + hot-swap |
+
+### Blast radius at a commit (ADR-067)
+
+The shared index holds one commit. `commit_graph.py` builds a second, smaller thing for any other:
+a SQLite graph of symbols, calls and imports, parsed from git objects through `GitCommitSource`,
+with no chunks and no vectors. It lives in `<git common dir>/code-index-commits/<sha>/`, is built
+in a temporary directory and renamed into place, and the 5 most recently used are kept.
+`analyze_blast_radius(ref=…)` and the `code-indexer-radius` program (`commit_radius.py`) read it;
+neither opens the shared index or loads a model, so neither has semantic matches. Without `ref`,
+a name the anchor file doesn't have is answered "not found in the index", not with the file's
+importers. Diff and symbol-name reading is shared with `changed_symbols` in `change_scan.py`.
 
 ### Live reindex: watchdog → debounce → hot-swap
 
