@@ -75,7 +75,7 @@ def _at_commit(anchor_file: str, target_symbol: str, ref: str) -> str:
             out.append(f"'{anchor_file}' not found in the index of commit {graph.sha}: "
                        + ("it failed to parse." if any(f["file"].endswith(anchor_file)
                                                        for f in graph.failed)
-                          else "no parsed file has that name."))
+                          else "no parsed file has that path."))
             out.append("No dependents are listed.")
         elif not symbols and not name_in_text(target_symbol, graph.source.read(path)):
             out.append(f"`{target_symbol}` not found in the index of commit {graph.sha}: {path} "
