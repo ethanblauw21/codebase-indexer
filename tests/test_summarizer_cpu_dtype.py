@@ -13,7 +13,7 @@ import summarizer as sm         # noqa: E402
 from db import CodeDB           # noqa: E402
 
 # device -> the dtype it loads in when none is named
-DEFAULTS = [("cpu", "float32"), ("cuda", "float16"), ("cuda:0", "float16")]
+DEFAULTS = [("cpu", "float32"), ("cuda", "float16"), ("cuda:0", "float16"), ("mps", "float16")]
 
 
 def _spawned_initargs(monkeypatch, **kwargs):

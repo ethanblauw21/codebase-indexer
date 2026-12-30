@@ -52,7 +52,7 @@ zero LLM cost, making repeated runs nearly instant regardless of model size.
 CPU vs GPU
 ----------
 With CUDA:  float16, fast batch inference.
-Without:    float32 — much slower.  It is the fastest dtype measured on a CPU
+On CPU:     float32 — much slower.  It is the fastest dtype measured on a CPU
             (ADR-066) and costs RAM: about 6 GB of weights for 1.5B against
             float16's 3 GB, with a measured peak process memory of 9 242 MiB
             against 6 297 MiB.  For CPU-only machines install llama-cpp-python
@@ -299,11 +299,12 @@ def _is_cuda(device: str) -> bool:
 def default_dtype(device: str) -> str:
     """The dtype the summarizer loads in on ``device`` when the caller names none.
 
-    float16 on CUDA. float32 on CPU, where it is the fastest measured (ADR-066):
-    304 s against 630 s for float16 over the same chunks. It takes about 6 GB of
-    weights against 3 GB (peak process memory 9,242 MiB against 6,297 MiB).
+    float32 on CPU, where it is the fastest measured (ADR-066): 304 s against
+    630 s for float16 over the same chunks. It takes about 6 GB of weights
+    against 3 GB (peak process memory 9,242 MiB against 6,297 MiB). float16
+    everywhere else: CUDA, and a forced device such as ``mps``, not measured.
     """
-    return "float16" if _is_cuda(device) else "float32"
+    return "float32" if device.startswith("cpu") else "float16"
 
 
 def _worker_init(model_id: str, device: str, dtype_str: str) -> None:
@@ -687,8 +688,8 @@ class IsolatedChunkSummarizer:
       • The worker runs at below-normal CPU priority (ADR-054), so a reindex's
         summaries yield to the developer's foreground work.
 
-    dtype defaults to the device's (default_dtype, ADR-066): float16 on CUDA,
-    float32 on CPU. For 1.5B, float32 takes about 6 GB of model RAM against
+    dtype defaults to the device's (default_dtype, ADR-066): float32 on CPU,
+    float16 anywhere else. For 1.5B, float32 takes about 6 GB of model RAM against
     float16's 3 GB (peak process memory measured at 9,242 MiB against
     6,297 MiB), and it ran the same chunks in about half the time. An explicit
     dtype= wins on either device.
