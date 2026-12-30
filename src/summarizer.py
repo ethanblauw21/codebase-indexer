@@ -728,6 +728,16 @@ class IsolatedChunkSummarizer:
         self.stats     = BatchStats()
         atexit.register(self._shutdown)
 
+    @property
+    def slice_size(self) -> int | None:
+        """How many texts pass 1 should hand over at a time, or None for its default.
+
+        Off CUDA it is one worker group (ADR-066). A text takes tens of seconds
+        there, and pass 1 caches and reports only when a call returns, so a
+        stopped run keeps every finished group.
+        """
+        return None if _is_cuda(self._device) else _CPU_GROUP_SIZE
+
     def _ensure_executor(self) -> None:
         if self._executor is not None or self._failed:
             return
@@ -752,7 +762,9 @@ class IsolatedChunkSummarizer:
         any tier over ~100 chunks. ADR-066: off CUDA the groups are
         _CPU_GROUP_SIZE and each chunk gets longer.
         """
-        if self._failed or not codes:
+        if self._failed:
+            # Counted, or the stats line would leave out every later call's texts.
+            self.stats.empty_error += len(codes)
             return [""] * len(codes)
         results: list[str] = []
         size = _GROUP_SIZE if _is_cuda(self._device) else _CPU_GROUP_SIZE

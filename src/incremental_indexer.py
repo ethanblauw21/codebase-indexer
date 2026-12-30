@@ -1094,7 +1094,9 @@ class _CacheOnlySummarizer:
         return [""] * len(codes)
 
 
-# Chunks per summarize_batch call in pass 1, and per cache write.
+# Chunks per summarize_batch call in pass 1, and per cache write. A summarizer that
+# names its own `slice_size` gets that instead: off CUDA it is one worker group
+# (ADR-066), so a stopped CPU run keeps every finished group.
 _SUMMARY_SLICE = 192
 
 # B-050 (ADR-040): pass 2's embedding window, in pending texts across however many
@@ -1200,8 +1202,9 @@ def run_summarization_pass(
     # Written to the cache one slice at a time, so a crash keeps what was done.
     todo = sorted(pending.items(), key=lambda kv: len(kv[1]), reverse=True)
     total_new = 0
-    for start in range(0, len(todo), _SUMMARY_SLICE):
-        part = todo[start:start + _SUMMARY_SLICE]
+    step = getattr(summarizer, "slice_size", None) or _SUMMARY_SLICE
+    for start in range(0, len(todo), step):
+        part = todo[start:start + step]
         _slice_started = time.monotonic()
         summaries = summarizer.summarize_batch([t for _h, t in part])
         pairs = [(h, sm) for (h, _t), sm in zip(part, summaries) if sm]

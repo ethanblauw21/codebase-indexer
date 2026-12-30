@@ -7,8 +7,10 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
+import incremental_indexer as ii  # noqa: E402
 import model_host               # noqa: E402
 import summarizer as sm         # noqa: E402
+from db import CodeDB           # noqa: E402
 
 # device -> the dtype it loads in when none is named
 DEFAULTS = [("cpu", "float32"), ("cuda", "float16"), ("cuda:0", "float16")]
@@ -113,3 +115,62 @@ def test_group_timeout_without_a_device_keeps_the_cuda_values():
     assert sm._GROUP_SIZE == 96
     assert sm._group_timeout_s(96) == 1620.0
     assert sm._group_timeout_s(1) == 195.0
+
+
+# Pass 1 writes the cache and reports only when a summarize_batch call returns.
+
+def _write_many_chunks(tmp_path):
+    """A file with more distinct chunk texts than one 192-text slice holds."""
+    body = "\n\n".join(f"def f{i}(x):\n    return x + {i}\n" for i in range(250))
+    (tmp_path / "mod.py").write_text(body, encoding="utf-8")
+
+
+class _StopsOnTheSecondJob(_Recorder):
+    def submit(self, fn, codes, *args):
+        if self.sizes:
+            raise KeyboardInterrupt
+        self.first = list(codes)
+        return super().submit(fn, codes, *args)
+
+
+def test_a_stopped_cpu_run_keeps_the_finished_group(tmp_path):
+    _write_many_chunks(tmp_path)
+    executor = _StopsOnTheSecondJob()
+    summ = sm.IsolatedChunkSummarizer(device="cpu", executor_factory=lambda: executor)
+    with CodeDB(str(tmp_path / "graph.db")) as db:
+        with pytest.raises(KeyboardInterrupt):
+            ii.run_summarization_pass(["mod.py"], str(tmp_path), db, summ)
+        cached = [r[0] for r in db._conn.execute("SELECT summary FROM chunk_summaries")]
+    assert len(cached) == 8
+    assert sorted(cached) == sorted(f"sum:{c}" for c in executor.first)
+
+
+@pytest.mark.parametrize("device, step", [("cpu", 8), ("cuda", 192)])
+def test_pass_one_caches_each_cpu_group_and_each_192_on_cuda(device, step, tmp_path, monkeypatch):
+    _write_many_chunks(tmp_path)
+    summ = sm.IsolatedChunkSummarizer(device=device, executor_factory=_Recorder)
+    writes = []
+    with CodeDB(str(tmp_path / "graph.db")) as db:
+        real = db.cache_summaries
+        monkeypatch.setattr(db, "cache_summaries",
+                            lambda pairs: (writes.append(len(pairs)), real(pairs)))
+        assert ii.run_summarization_pass(["mod.py"], str(tmp_path), db, summ) == 0
+    total = sum(writes)
+    assert total > 192
+    assert writes[:-1] == [step] * (len(writes) - 1)
+    assert 0 < writes[-1] <= step
+
+
+class _Dead(_Recorder):
+    def submit(self, *_args):
+        raise RuntimeError("worker died")
+
+
+def test_a_dead_worker_is_counted_for_every_text_pass_one_asked_for(tmp_path):
+    """The `Pass 1 summarizer:` line counts the slices sent after the worker was given up on."""
+    _write_many_chunks(tmp_path)
+    summ = sm.IsolatedChunkSummarizer(device="cpu", executor_factory=_Dead)
+    with CodeDB(str(tmp_path / "graph.db")) as db:
+        missing = ii.run_summarization_pass(["mod.py"], str(tmp_path), db, summ)
+    assert missing > 192
+    assert summ.stats.empty_error == missing
