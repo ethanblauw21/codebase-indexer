@@ -2779,7 +2779,9 @@ summarizer disabled itself for the rest of the run. Timed on the same machine on
 worker's float16 on CPU is a cause but not the only one: float32 ran the same six chunks about twice
 as fast (304 s against 630 s), and a 96-text group is still projected to pass its limit in either
 dtype ([ADR-066](adr/ADR-066-cpu-summarizer-dtype.md)). The worker now loads float32 on CPU, in groups
-of 8 with a longer limit per text. The p-queue run that shows this works is still to be done.
+of 8 with a longer limit per text. With that, the p-queue proof run on the Runner PC summarized 147 of
+147 texts in about 74 min and never disabled the summarizer
+([log](../tools/results/cpu_index_p-queue.log)).
 
 **Want:** a CPU-only index finishes with summaries.
 

@@ -6,7 +6,7 @@
 **Reviewer:** @edb
 **Backlog:** [B-022](../backlog.md#b-022) — the summarizer runs one chunk at a time on the GPU. Related: [B-014](../backlog.md#b-014) (the local GPU baseline this was measured during) and [B-013](../backlog.md#b-013) (summarizer priority on the watchdog daemon).
 **Depends on:** the two-pass split on `fix/two-pass-summarization` (5f03798). That branch has no ADR of its own and has not been merged. This branch is cut from it and its PR carries both, so this ADR records the two-pass decision as §0 below rather than leaving it unowned.
-**Depended on by:** [ADR-028](./ADR-028-central-model-host.md) — the model host runs this batching loop and memory cap for its summary queue, and needs the full-pass throughput (Verification 3) to size its summary window.
+**Depended on by:** [ADR-028](./ADR-028-central-model-host.md) — the model host runs this batching loop and memory cap for its summary queue, and needs the full-pass throughput (Verification 3) to size its summary window. [ADR-066](./ADR-066-cpu-summarizer-dtype.md) — builds on the summarizer worker, its 96-text group, `_group_timeout_s` and the 2026-09-24 CPU timing; off CUDA it now uses its own group size and per-text limit.
 
 ## Context
 

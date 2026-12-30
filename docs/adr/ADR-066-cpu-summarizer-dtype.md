@@ -1,6 +1,6 @@
 # ADR-066: Pick the CPU Summarizer's dtype from a Measurement
 
-**Status:** proposed
+**Status:** accepted
 **Date:** 2026-12-28
 **Branch:** `feature/adr-066-cpu-summarizer-dtype`
 **Reviewer:** @edb
@@ -131,10 +131,29 @@ D:\dep_gate\W\baseline\venv\Scripts\python.exe tools\cpu_dtype_bench.py --check 
 
 ## The p-queue proof run on the Runner PC
 
-Run this **after this branch is pushed**, with the Runner PC's checkout of the branch updated to it.
-It runs this branch's indexer from inside a p-queue checkout at
-`cfa917af261fb6db9eb1281221ba21093eb49e3d` that has no `.code-index`. An existing one is moved aside,
-not deleted. Put the two paths in `<indexer>` and `<p-queue>`, in PowerShell:
+**It passed: 147 of 147 texts were summarized.** The log is
+[`tools/results/cpu_index_p-queue.log`](../../tools/results/cpu_index_p-queue.log), committed byte for
+byte. The goal card gives `1580cb5` as the commit it ran; the log itself names no commit.
+
+| | From the log |
+|---|---|
+| Project | `D:\adr066\p-queue`, 14 files, 155 chunks |
+| Summarizer | `device=cpu`, `dtype=torch.float32` |
+| `Pass 1 summarizer:` | 147 distinct texts: 147 summarized, 0 empty (oom 0, error 0, blank 0) |
+| Pass 1 | 14:50:28 to 15:55:04, about 65 min |
+| Whole run | ended 16:04:03, about 74 min after pass 1 began |
+
+It meets all three pass criteria below: 147 summarized, no `summarization disabled` line, and no text
+without a summary. No group failed or hit its limit either (there is no `Worker failed` line). The log
+does not record the p-queue SHA or the thread settings; 147 distinct texts is the count at `cfa917a`.
+
+It also shows `SetPriorityClass failed (error 6)`, so the worker ran at normal priority. That is
+[B-082](../backlog.md#b-082), still open.
+
+**To repeat it,** check out the code to be tested on the Runner PC. The commands run that checkout's
+indexer from inside a p-queue checkout at `cfa917af261fb6db9eb1281221ba21093eb49e3d` that has no
+`.code-index`. An existing one is moved aside, not deleted. They overwrite the committed log. Put the
+two paths in `<indexer>` and `<p-queue>`, in PowerShell:
 
 ```powershell
 $indexer = "<indexer>"
@@ -156,15 +175,14 @@ cmd /c "D:\dep_gate\W\baseline\venv\Scripts\python.exe `"$indexer\src\incrementa
    `WARNING: <n> of <total> texts got no summary.` when any are missing; for 147 texts, `<n>` may be
    at most 7.
 
-Expect well over an hour, and don't run it under a shorter time limit: the projection above for the
-96 longest texts alone is 68 minutes. The model host stays off on the CPU (`enabled = "auto"`), so
-the run uses the indexer's own summarizer worker.
+Expect about an hour and a quarter, and don't run it under a shorter time limit. The model host stays
+off on the CPU (`enabled = "auto"`), so the run uses the indexer's own summarizer worker.
 
 ## Consequences
 
 **Better:** the CPU default rests on a timing from the machine that failed, and `--check` keeps the
-two from drifting apart. CPU-only indexing should now finish with summaries; the p-queue run is what
-will show it.
+two from drifting apart. CPU-only indexing now finishes with summaries: the p-queue proof run
+summarized 147 of 147 texts.
 
 **Worse:**
 
@@ -200,10 +218,10 @@ will show it.
 - [x] The `src/` change: the CPU dtype in `IsolatedChunkSummarizer` and the model host's load, the
       comments that call float16 the deliberate CPU default, and the float16 assertion in
       `tests/test_footprint_summarizer_priority.py`; the CPU group size or timeout if Decision 4 applies
-- [ ] A CPU index of p-queue on the Runner PC, with its log committed: a nonzero summarized count, no
+- [x] A CPU index of p-queue on the Runner PC, with its log committed: a nonzero summarized count, no
       "summarization disabled" line, and at most 5% of texts without a summary
-- [ ] Set status to `accepted`
-- [ ] Resolve the downstream obligations listed in **Depended on by** (none yet)
+- [x] Set status to `accepted`
+- [x] Resolve the downstream obligations listed in **Depended on by** (none)
 
 **Notes:**
 
@@ -213,3 +231,4 @@ will show it.
   script calls it that way for its projection.
 - 2026-12-28: the `SetPriorityClass` failure seen in the same gate log is
   [B-082](../backlog.md#b-082), not fixed here.
+- 2026-12-30: recorded the proof run (147 of 147, about 74 min) and accepted this ADR.
