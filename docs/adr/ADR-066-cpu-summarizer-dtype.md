@@ -46,13 +46,21 @@ Measure first, with `tools/cpu_dtype_bench.py`, then change `src/` to match.
 2. **CUDA stays float16.**
 3. **An explicit `dtype=` still wins** over the device's default. The default comes from one place,
    `summarizer.default_dtype(device)`, which `IsolatedChunkSummarizer`, the model host's load and
-   `ChunkSummarizer` all use.
+   `ChunkSummarizer` all use: float32 on a CPU, float16 on every other device. `dtype=` is a
+   code-only override. `indexer.toml` has no key for the summarizer's dtype (`[embeddings].dtype`
+   is the embedder's).
 4. **If dtype alone doesn't bring a 96-text group under its limit**, the CPU group size or timeout
    changes too. The CUDA values don't change. **It doesn't**, so off CUDA a worker job is 8 texts
    with a limit of 120 + 60 + 180 s a text, which is 1,620 s for a full one. The slowest float32
    text measured took 79.9 s, so 180 s leaves about 2x.
 5. **`tools/cpu_dtype_bench.py --check`** holds the code to the measurement: it fails when the CPU
    dtype `IsolatedChunkSummarizer` ships is not the fastest one in the results file.
+6. **Off CUDA, pass 1 caches each group as it finishes** (added after the code review of
+   2026-12-30). Pass 1 writes the cache and a progress line only when a `summarize_batch` call
+   returns, and it handed over 192 texts a call, so stopping a CPU run could lose hours of finished
+   summaries. `IsolatedChunkSummarizer.slice_size` is now one 8-text group off CUDA; CUDA stays at
+   192. `HostSummarizer` names no slice size, so pass 1 still hands it 192 texts, including when it
+   falls back to its own worker.
 
 ## Results (Runner PC, 2026-12-28)
 
@@ -147,6 +155,11 @@ It meets all three pass criteria below: 147 summarized, no `summarization disabl
 without a summary. No group failed or hit its limit either (there is no `Worker failed` line). The log
 does not record the p-queue SHA or the thread settings; 147 distinct texts is the count at `cfa917a`.
 
+**The run predates the pass 1 slice change (Decision 6), and hasn't been repeated.** The dtype, group
+size and time limits are the same as in the run. 192 is a multiple of 8, so the worker also gets the
+same texts in the same groups. What changed is that pass 1 caches them and prints a progress line
+after each group, where the log has one `[summarize 147/147]` line at the end.
+
 It also shows `SetPriorityClass failed (error 6)`, so the worker ran at normal priority. That is
 [B-082](../backlog.md#b-082), still open.
 
@@ -182,22 +195,29 @@ off on the CPU (`enabled = "auto"`), so the run uses the indexer's own summarize
 
 **Better:** the CPU default rests on a timing from the machine that failed, and `--check` keeps the
 two from drifting apart. CPU-only indexing now finishes with summaries: the p-queue proof run
-summarized 147 of 147 texts.
+summarized 147 of 147 texts. A stopped CPU run keeps every finished group (tested with a fake
+worker, not by stopping a real run).
 
 **Worse:**
 
 - The summarizer takes about 6 GB of weights on CPU instead of 3 GB, and its measured peak process
   memory was 9,242 MiB against 6,297 MiB. That cost is accepted: a model that fits in 3 GB and
-  summarizes nothing is worth less. `dtype=` still overrides it in code.
+  summarizes nothing is worth less. `dtype=` overrides it in code only. No config key exists, so a
+  user short of memory can't set float16.
 - CPU summarizing is still slow: tens of seconds a text.
-- Any device that isn't CUDA, such as a forced `mps`, now gets the CPU's dtype, group size and
-  limits. None of that was tried.
+- On CPU, pass 1 prints a progress line every 8 texts. If the summarizer gives up, the lines for the
+  rest of the list all print at once.
+- A device that is neither a CPU nor CUDA, such as a forced `mps`, gets float16 with the CPU's group
+  size, pass 1 slice and limits. None of that was tried. The indexer's worker and the model host
+  loaded float16 there before this change too; the in-process `ChunkSummarizer`, which nothing in
+  `src/` constructs, loaded float32 there and now loads float16.
 - A model host switched on by hand on a CPU-only machine (`[model_host].enabled = true`) has its own
   request limit in `src/model_client.py`, 600 s plus 30 s a text, which long texts may still pass.
-  It was not measured or changed here.
+  It was not measured or changed here. Pass 1 also hands it 192 texts at a time, so stopping such a
+  run can lose that many.
 
-**Neutral:** CUDA keeps float16, 96-text groups and the same limits. `cuda:0` now counts as CUDA in
-`ChunkSummarizer` too, which used to load float32 for it.
+**Neutral:** CUDA keeps float16, 96-text groups, 192-text slices and the same limits. `cuda:0` now
+counts as CUDA in `ChunkSummarizer` too, which used to load float32 for it.
 
 ## Alternatives Considered
 
@@ -232,3 +252,18 @@ summarized 147 of 147 texts.
 - 2026-12-28: the `SetPriorityClass` failure seen in the same gate log is
   [B-082](../backlog.md#b-082), not fixed here.
 - 2026-12-30: recorded the proof run (147 of 147, about 74 min) and accepted this ADR.
+- 2026-12-30: the planning session ran `/code-review high` on `5f2ae25...730e1f3`. It returned three
+  findings, each marked important (line numbers as at `730e1f3`):
+  1. `src/incremental_indexer.py:1098`: stopping a CPU index in pass 1 loses hours of finished
+     summaries. **Fixed** in `5f23f66` (Decision 6). With calls that small, texts sent after the
+     worker is given up on would be missing from the `Pass 1 summarizer:` line, so the same commit
+     makes `summarize_batch` count them.
+  2. `src/summarizer.py:306`: float32 raises peak CPU memory (6,297 to 9,242 MiB for 1.5B) and no
+     `indexer.toml` setting restores float16. **Rebutted, no code change.** @edb accepted this cost
+     in the goal's answers: "About 3 GB more RAM on CPU for float32 is fine." The measured
+     difference is 2,945 MiB. The missing setting is a feature request, not a correctness, security
+     or data-loss bug. `dtype=` is a code-only override and no config key exists.
+  3. `src/summarizer.py:306`: a forced `CODE_INDEXER_DEVICE=mps` got float32, though only a CPU was
+     measured. **Fixed** in `e44890f`.
+
+  That review covered the range above, not the two fix commits.
