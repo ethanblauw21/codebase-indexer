@@ -22,8 +22,10 @@ output.
 Model size tradeoff
 --------------------
 1.5B (default) — Qwen2.5-Coder-1.5B-Instruct
-    Fast enough to complete a 10 000-chunk initial index in ~20 minutes on CPU,
-    ~3 minutes on a mid-range GPU.  Reliable for straightforward CRUD, event
+    ~3 minutes for a 10 000-chunk initial index on a mid-range GPU.  On CPU it is
+    far slower: one chunk took 30 s (250 prompt tokens) to 80 s (3 500) on an
+    i9-13950HX with 8 threads, generating all 160 new tokens (ADR-066), so that
+    index takes days.  Reliable for straightforward CRUD, event
     handlers, utility functions.  Misses subtle architectural nuances and complex
     cross-cutting logic.  Good default for developer laptops.
 
@@ -34,7 +36,7 @@ Model size tradeoff
 7B — Qwen2.5-Coder-7B-Instruct
     The quality floor for reliable summarization across all tier granularities,
     especially tier-3 architectural chunks (4 000 tokens).  Initial index on CPU
-    can take several hours — only recommended when CUDA is available.
+    takes longer still — only recommended when CUDA is available.
 
 The model downloads automatically from HuggingFace Hub on first use (~3 GB for 1.5B).
 It is not an Ollama model and does not require Ollama to be running.
@@ -50,7 +52,10 @@ zero LLM cost, making repeated runs nearly instant regardless of model size.
 CPU vs GPU
 ----------
 With CUDA:  float16, fast batch inference.
-Without:    float32 — much slower.  For CPU-only machines install llama-cpp-python
+Without:    float32 — much slower.  It is the fastest dtype measured on a CPU
+            (ADR-066) and costs RAM: about 6 GB of weights for 1.5B against
+            float16's 3 GB, with a measured peak process memory of 9 242 MiB
+            against 6 297 MiB.  For CPU-only machines install llama-cpp-python
             and use a GGUF Q4_K_M build (~4 GB RAM for 7B, much faster CPU throughput).
 """
 from __future__ import annotations
@@ -287,6 +292,20 @@ _w_next_budget: int | None = None
 _w_next_streak = 0
 
 
+def _is_cuda(device: str) -> bool:
+    return device.startswith("cuda")      # "cuda" and "cuda:0" alike
+
+
+def default_dtype(device: str) -> str:
+    """The dtype the summarizer loads in on ``device`` when the caller names none.
+
+    float16 on CUDA. float32 on CPU, where it is the fastest measured (ADR-066):
+    304 s against 630 s for float16 over the same chunks. It takes about 6 GB of
+    weights against 3 GB (peak process memory 9,242 MiB against 6,297 MiB).
+    """
+    return "float16" if _is_cuda(device) else "float32"
+
+
 def _worker_init(model_id: str, device: str, dtype_str: str) -> None:
     """
     ProcessPoolExecutor initializer — called once when the worker process
@@ -496,9 +515,17 @@ _MAX_NEW_TOKENS = 160
 # batch, so it is kept at twice max_batch_size's default of 48.
 _GROUP_SIZE = 96
 
+# ADR-066: on CPU a chunk takes tens of seconds, not ~3, and the dtype alone does
+# not bring 96 of them under their limit. So a CPU job is smaller and each chunk
+# gets 180 s: the slowest float32 text measured took 79.9 s (i9-13950HX, 8
+# threads), which leaves about 2x for a slower or busier machine. A full CPU group
+# then has 1,620 s, the same as a full CUDA group.
+_CPU_GROUP_SIZE = 8
 
-def _group_timeout_s(n: int) -> float:
-    return _PAUSE_TIMEOUT_S + 60.0 + 15.0 * n
+
+def _group_timeout_s(n: int, device: str = "cuda") -> float:
+    per_chunk_s = 15.0 if _is_cuda(device) else 180.0
+    return _PAUSE_TIMEOUT_S + 60.0 + per_chunk_s * n
 
 
 class ChunkSummarizer:
@@ -546,9 +573,9 @@ class ChunkSummarizer:
             from transformers import pipeline
 
             # ADR-020: key dtype off the RESOLVED device, not raw cuda availability,
-            # so CODE_INDEXER_DEVICE=cpu also forces float32 (avoiding float16-on-CPU
-            # quirks) rather than picking float16 because a GPU merely exists.
-            dtype = torch.float16 if self._device == "cuda" else torch.float32
+            # so CODE_INDEXER_DEVICE=cpu also gets the CPU's dtype (ADR-066) rather
+            # than float16 because a GPU merely exists.
+            dtype = getattr(torch, default_dtype(self._device))
             print(
                 f"  [Summarizer] Loading {self._model_id} "
                 f"(device={self._device}, dtype={dtype}) — first run only ..."
@@ -660,15 +687,18 @@ class IsolatedChunkSummarizer:
       • The worker runs at below-normal CPU priority (ADR-054), so a reindex's
         summaries yield to the developer's foreground work.
 
-    dtype defaults to "float16" to halve model RAM on CPU (~3 GB vs ~6 GB
-    for 1.5B float32).  transformers supports float16 inference on CPU.
+    dtype defaults to the device's (default_dtype, ADR-066): float16 on CUDA,
+    float32 on CPU. For 1.5B, float32 takes about 6 GB of model RAM against
+    float16's 3 GB (peak process memory measured at 9,242 MiB against
+    6,297 MiB), and it ran the same chunks in about half the time. An explicit
+    dtype= wins on either device.
     """
 
     def __init__(
         self,
         model_id:       str | None = None,
         device:         str | None = None,
-        dtype:          str = "float16",
+        dtype:          str | None = None,
         max_batch_size: int | None = None,
         vram_reserve_mb: int | None = None,
         token_budget:   int | None = None,
@@ -676,15 +706,15 @@ class IsolatedChunkSummarizer:
     ) -> None:
         # ADR-020: device resolves via resolve_device() (CODE_INDEXER_DEVICE-aware)
         # so the isolated-worker summarizer — the one the indexer actually uses —
-        # is CPU-forceable too. dtype stays an explicit knob: float16 is the
-        # deliberate CPU RAM-saving default (see class docstring), independent of device.
+        # is CPU-forceable too. dtype follows the resolved device unless the
+        # caller names one (ADR-066).
         #
         # ADR-026: this is the class incremental_indexer actually constructs, and it
         # constructed it with NO arguments — so [summarization].model_id was inert.
         # Resolving through config is what makes the documented knob real.
         self._model_id = model_id if model_id is not None else summarizer_model_id()
         self._device   = device if device is not None else resolve_device()
-        self._dtype    = dtype
+        self._dtype    = dtype if dtype is not None else default_dtype(self._device)
         # ADR-027: batching knobs, resolved through config like the model id.
         self._max_batch_size = max(1, max_batch_size if max_batch_size is not None
                                    else summarizer_max_batch_size())
@@ -719,17 +749,19 @@ class IsolatedChunkSummarizer:
         ADR-027: chunks go to the worker in groups of at most _GROUP_SIZE, each
         with a timeout scaled to its size. The old single job per tier with a
         flat 300 s timeout turned summarization off for the rest of the run on
-        any tier over ~100 chunks.
+        any tier over ~100 chunks. ADR-066: off CUDA the groups are
+        _CPU_GROUP_SIZE and each chunk gets longer.
         """
         if self._failed or not codes:
             return [""] * len(codes)
         results: list[str] = []
-        for start in range(0, len(codes), _GROUP_SIZE):
-            results.extend(self._summarize_group(codes[start:start + _GROUP_SIZE]))
+        size = _GROUP_SIZE if _is_cuda(self._device) else _CPU_GROUP_SIZE
+        for start in range(0, len(codes), size):
+            results.extend(self._summarize_group(codes[start:start + size]))
         return results
 
     def _summarize_group(self, group: list[str]) -> list[str]:
-        timeout = _group_timeout_s(len(group))
+        timeout = _group_timeout_s(len(group), self._device)
         for attempt in (1, 2):
             if self._failed:
                 break

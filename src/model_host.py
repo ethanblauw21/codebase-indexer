@@ -182,7 +182,8 @@ class TorchBackend:
             core._get_embed_model()
         else:
             import summarizer as sm
-            sm._worker_init(self.summarizer_model_id, self.device, "float16")
+            sm._worker_init(self.summarizer_model_id, self.device,
+                            sm.default_dtype(self.device))
 
     def unload(self, model: str) -> None:
         import gc
